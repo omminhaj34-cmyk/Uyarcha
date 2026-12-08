@@ -1,5 +1,4 @@
 import { useState, useMemo } from "react";
-import { Helmet } from "react-helmet-async";
 import Layout from "@/components/Layout";
 import CertificateCard from "@/components/CertificateCard";
 import { useCertificates } from "@/hooks/useCertificates";
@@ -31,14 +30,6 @@ const Certificates = () => {
 
   return (
     <Layout>
-      <Helmet>
-        <title>Certificates - Uyarcha</title>
-        <meta
-          name="description"
-          content="Explore verified professional certifications, achievements, and technical credentials on Uyarcha."
-        />
-      </Helmet>
-
       <div className="container py-12 md:py-16 animate-fade-in max-w-6xl min-h-screen">
         {/* Header */}
         <div className="flex flex-col gap-4 mb-10 max-w-2xl">

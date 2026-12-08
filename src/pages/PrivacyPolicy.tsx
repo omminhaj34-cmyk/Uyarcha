@@ -1,6 +1,5 @@
 import Layout from "@/components/Layout";
 import { Link } from "react-router-dom";
-import { Helmet } from "react-helmet-async";
 import { reopenCookieConsent } from "@/lib/cookieConsent";
 import {
   ShieldCheck,
@@ -18,15 +17,6 @@ import {
 const PrivacyPolicy = () => {
   return (
     <Layout>
-      <Helmet>
-        <title>Privacy Policy | Uyarcha</title>
-        <meta
-          name="description"
-          content="Uyarcha Privacy Policy: Transparent disclosures on data collection, Google AdSense cookies, third-party services, and user privacy choices."
-        />
-        <link rel="canonical" href="https://uyarcha.tech/privacy-policy" />
-      </Helmet>
-
       <section className="container py-12 md:py-20 animate-fade-in max-w-4xl mx-auto">
         {/* Breadcrumb Navigation */}
         <nav className="text-sm text-muted-foreground mb-8 flex items-center gap-2">
@@ -126,7 +116,7 @@ const PrivacyPolicy = () => {
                   E. Third-Party Advertising Data (Google AdSense)
                 </h3>
                 <p className="text-sm text-muted-foreground leading-relaxed">
-                  When advertising services are active and non-essential cookies are consented to, third-party advertising networks (primarily Google AdSense) may process cookie identifiers, IP addresses, browser and device characteristics, and information relating to ad interactions to serve and measure advertisements.
+                  Uyarcha loads the Google AdSense tag for site verification and to display Google's privacy message where configured. When advertising becomes active, Google may process IP addresses, browser and device information, and ad interactions. Advertising cookies are subject to the applicable consent choices.
                 </p>
               </div>
             </div>
@@ -190,7 +180,7 @@ const PrivacyPolicy = () => {
               </div>
             </div>
             <p className="text-sm text-muted-foreground mt-4 leading-relaxed">
-              Our on-site consent banner allows you to select &ldquo;Essential Only&rdquo; or &ldquo;Accept All.&rdquo; Selecting &ldquo;Essential Only&rdquo; pauses the loading of Google AdSense scripts on our pages. You can revisit and change this preference at any time using our controls below.
+              The Uyarcha banner saves &ldquo;Essential Only&rdquo; or &ldquo;Allow Optional&rdquo; for site features. Use the cookie preferences below to change this choice. Google collects advertising consent through its own privacy message where applicable.
             </p>
           </div>
 
@@ -201,7 +191,7 @@ const PrivacyPolicy = () => {
               <span>5. Google AdSense & Third-Party Advertising</span>
             </h2>
             <p className="text-muted-foreground leading-relaxed mb-4">
-              Uyarcha is integrated with <strong>Google AdSense</strong> to display advertisements that help fund our free learning resources and server operations. We provide the following disclosures regarding how Google uses data on partner websites:
+              If Uyarcha enables <strong>Google AdSense</strong>, it may help fund our free learning resources and server operations. The following disclosures describe how Google may use data on partner websites.
             </p>
 
             <ul className="list-disc pl-5 space-y-3 text-sm text-muted-foreground mb-6">
@@ -416,7 +406,7 @@ const PrivacyPolicy = () => {
                 <span>Google-Certified CMP Requirement</span>
               </div>
               <p className="text-xs md:text-sm text-muted-foreground leading-relaxed">
-                Google requires all publishers serving ads to users in the EEA, UK, and Switzerland to use an eligible Google-certified Consent Management Platform (CMP) integrated with the IAB Europe Transparency and Consent Framework (TCF v2.2) (see{" "}
+                Google requires publishers serving personalized ads in the EEA, UK, and Switzerland to use a Google-certified consent management platform (CMP) integrated with the IAB Transparency and Consent Framework. See{" "}
                 <a
                   href="https://support.google.com/adsense/answer/13554116"
                   target="_blank"
@@ -424,10 +414,10 @@ const PrivacyPolicy = () => {
                   className="text-accent underline font-medium"
                 >
                   Google's Certified CMP Requirements
-                </a>).
+                </a>.
               </p>
               <p className="text-xs md:text-sm text-muted-foreground leading-relaxed">
-                While Uyarcha provides an internal consent banner to respect visitor choices globally, compliance for European-region visitors requires implementing a certified CMP message directly through Google AdSense (under <em>Privacy & messaging</em> in the AdSense console). We do not misrepresent our lightweight React banner as an IAB TCF-certified CMP.
+                Google’s Privacy &amp; messaging controls advertising consent for these regions. When Google displays its Privacy and cookie settings link, you can use it to revisit or withdraw your advertising consent.
               </p>
             </div>
           </div>

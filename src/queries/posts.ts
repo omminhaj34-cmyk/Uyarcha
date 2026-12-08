@@ -4,6 +4,7 @@ import { safeQuery } from "@/lib/db";
 
 // Remove content and heavy seo fields to speed up UI
 const CARD_PROJECTION = "id, title, slug, excerpt, category, publish_date, image, views, status, featured, created_at";
+export const ARTICLE_PROJECTION = `${CARD_PROJECTION}, content, seo_description, seo_title, seo_keywords, tags`;
 
 export async function getPublishedPosts(
   cursor?: string | null, 
@@ -72,17 +73,17 @@ export async function getTrendingPosts(limit: number = 5) {
 
 export async function getPostBySlug(slug: string) {
   const now = new Date().toISOString();
-  const SINGLE_PROJECTION = "id, title, slug, content, excerpt, category, publish_date, image, views, status, featured, seo_description, seo_title, seo_keywords, tags, created_at, readTime, author";
-  const query = supabase
+  const { data, error } = await supabase
     .from("posts")
-    .select(SINGLE_PROJECTION) 
+    .select(ARTICLE_PROJECTION)
     .eq("slug", slug)
     .eq("status", "published")
+    .or("deleted.is.null,deleted.is.false")
     .lte("publish_date", now)
-    .maybeSingle();
+    .maybeSingle<Article>();
 
-  const { success, data } = await safeQuery<Article>(query);
-  return success ? data : null;
+  if (error) throw new Error(error.message);
+  return data;
 }
 
 export async function getRelatedPosts(category: string, currentId: string, limit: number = 3) {

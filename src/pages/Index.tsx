@@ -3,12 +3,13 @@ import ArticleCard from "@/components/ArticleCard";
 import Sidebar from "@/components/Sidebar";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getFeaturedPosts, getPublishedPosts, getTrendingPosts } from "@/queries/posts";
-import PageLoader from "@/components/PageLoader";
 import ErrorFallback from "@/components/ErrorFallback";
 import { Link } from "react-router-dom";
 import { TrendingUp, ArrowRight, Zap } from "lucide-react";
 import type { Article } from "@/types/post";
 import { useEffect } from "react";
+import { articlePath } from "@/lib/seo";
+import { featuredPostsKey, latestPostsKey, homeTrendingKey, publishedPostsKey } from "@/queries/postKeys";
 
 
 import { ArticleListSkeleton } from "@/components/ArticleSkeleton";
@@ -19,24 +20,24 @@ const Index = () => {
   // Prefetch the paginated blog list slightly after mount completely in the background
   useEffect(() => {
      queryClient.prefetchInfiniteQuery({
-         queryKey: ['published-posts-infinite', null, null, null],
+         queryKey: publishedPostsKey(null, null, null),
          queryFn: ({ pageParam = null }) => getPublishedPosts(pageParam as string | null, 10, null, null, null),
          initialPageParam: null as string | null
      });
   }, [queryClient]);
 
   const { data: featured = [], isLoading: isFeaturedLoading, error: featuredError } = useQuery({
-    queryKey: ['featured-posts'],
+    queryKey: featuredPostsKey,
     queryFn: getFeaturedPosts,
   });
 
   const { data: latest = [] as Article[], isLoading: isLatestLoading, error: latestError, refetch: refetchLatest } = useQuery({
-    queryKey: ['latest-posts-home'],
+    queryKey: latestPostsKey,
     queryFn: () => getPublishedPosts(null, 10),
   });
 
   const { data: trending = [], isLoading: isTrendingLoading, error: trendingError } = useQuery({
-    queryKey: ['trending-posts-home'],
+    queryKey: homeTrendingKey,
     queryFn: () => getTrendingPosts(4),
   });
 
@@ -79,6 +80,7 @@ const Index = () => {
   return (
     <Layout>
       <section className="container py-8 space-y-16">
+        <h1 className="sr-only">Uyarcha</h1>
         
         {/* Feature 5: Hero Section (Featured Articles) */}
         {mainFeatured && (
@@ -109,7 +111,7 @@ const Index = () => {
                         <div key={post.id} className="relative group flex gap-4 p-4 rounded-2xl hover:bg-muted transition-all">
                             <span className="text-4xl font-black text-muted-foreground/20 group-hover:text-accent/30 transition-colors">0{idx + 1}</span>
                             <div className="flex flex-col gap-1 pr-2">
-                                <Link to={`/article/${post.slug}`} className="font-bold text-foreground group-hover:text-accent transition-colors leading-snug line-clamp-2">{post.title}</Link>
+                                <Link to={articlePath(post.slug)} className="font-bold text-foreground group-hover:text-accent transition-colors leading-snug line-clamp-2">{post.title}</Link>
                                 <span className="text-[10px] font-black uppercase text-muted-foreground/60 tracking-wider">{post.category}</span>
                             </div>
                         </div>

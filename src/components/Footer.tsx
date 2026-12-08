@@ -68,7 +68,7 @@ const Footer = () => {
           </div>
         </div>
         <div className="border-t border-primary-foreground/10 mt-10 pt-6 text-center text-xs text-primary-foreground/50">
-          © {new Date().getFullYear()} Uyarcha. All rights reserved.
+          © <span suppressHydrationWarning>{new Date().getUTCFullYear()}</span> Uyarcha. All rights reserved.
         </div>
       </div>
     </footer>

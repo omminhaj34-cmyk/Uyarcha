@@ -1,5 +1,4 @@
 import { useState, useMemo } from "react";
-import { Helmet } from "react-helmet-async";
 import { Link } from "react-router-dom";
 import { Briefcase, Sparkles, Filter, AlertCircle } from "lucide-react";
 import Layout from "@/components/Layout";
@@ -73,14 +72,6 @@ const Jobs = () => {
 
   return (
     <Layout>
-      <Helmet>
-        <title>Jobs & Careers - Uyarcha</title>
-        <meta
-          name="description"
-          content="Explore tech job openings, engineering roles, and career opportunities at Uyarcha."
-        />
-      </Helmet>
-
       <div className="container py-12 md:py-16 animate-fade-in max-w-5xl min-h-[70vh]">
         {/* Header Section */}
         <div className="flex flex-col gap-4 mb-10">

@@ -1,6 +1,9 @@
-import { createRoot } from "react-dom/client";
-import App from "./App.tsx";
+import { createRoot, hydrateRoot } from "react-dom/client";
+import { hydrate } from "@tanstack/react-query";
+import App, { createSiteQueryClient } from "./App.tsx";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { directoryPath } from "./lib/seo";
+import { loadPage } from "./SiteRoutes";
 import "./index.css";
 import { validateEnv } from "./lib/config";
 
@@ -21,16 +24,29 @@ window.onunhandledrejection = function(event) {
   console.error("UNHANDLED PROMISE REJECTION:", event.reason);
 };
 
-try {
+async function bootstrap() {
   const rootElement = document.getElementById("root");
   if (!rootElement) throw new Error("Root element not found");
-  
-  // Step 2 & 12: Verify main entry and add global error boundary
-  createRoot(rootElement).render(
+
+  const queryClient = createSiteQueryClient();
+  const { pathname, search } = window.location;
+  const canHydrate = rootElement.dataset.prerenderPath === directoryPath(pathname) && !search;
+  const page = canHydrate ? await loadPage(pathname) : undefined;
+  const state = document.getElementById("prerender-state")?.textContent;
+  if (canHydrate && state) hydrate(queryClient, JSON.parse(state));
+
+  const app = (
     <ErrorBoundary fallback={<div className="p-8 text-center font-bold">Something went wrong (Global)</div>}>
-      <App />
+      <App queryClient={queryClient} initialPage={page} />
     </ErrorBoundary>
   );
-} catch (err) {
-  console.error("CRITICAL BOOTSTRAP ERROR:", err);
+  if (canHydrate) {
+    hydrateRoot(rootElement, app);
+  } else {
+    createRoot(rootElement).render(app);
+  }
 }
+
+bootstrap().catch((err) => {
+  console.error("CRITICAL BOOTSTRAP ERROR:", err);
+});

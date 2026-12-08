@@ -3,15 +3,17 @@ import { Link } from "react-router-dom";
 import { categories, allTags, getPublishedPosts, getTrendingPosts } from "@/lib/db";
 
 import { TrendingUp, Eye } from "lucide-react";
+import { articlePath } from "@/lib/seo";
+import { recentSidebarPostsKey, trendingSidebarPostsKey } from "@/queries/postKeys";
 
 const Sidebar = () => {
   const { data: recentPosts = [] } = useQuery({
-    queryKey: ['recent-posts-sidebar'],
+    queryKey: recentSidebarPostsKey,
     queryFn: () => getPublishedPosts()
   });
 
   const { data: trendingPosts = [] } = useQuery({
-    queryKey: ['trending-posts-sidebar'],
+    queryKey: trendingSidebarPostsKey,
     queryFn: () => getTrendingPosts(5)
   });
 
@@ -26,7 +28,7 @@ const Sidebar = () => {
            </div>
            <div className="space-y-4">
              {trendingPosts.map(post => (
-               <Link key={post.id} to={`/article/${post.slug}`} className="group block">
+               <Link key={post.id} to={articlePath(post.slug)} className="group block">
                  <h4 className="text-sm font-semibold text-card-foreground group-hover:text-accent transition-colors line-clamp-2 leading-snug mb-1">{post.title}</h4>
                  <div className="flex items-center gap-2 text-[10px] text-muted-foreground uppercase tracking-wider font-bold">
                      <span>{post.category}</span>
@@ -47,11 +49,11 @@ const Sidebar = () => {
         <h3 className="font-display text-lg font-bold mb-4 text-card-foreground">Recent Posts</h3>
         <div className="space-y-4">
             {(recentPosts || []).map(post => (
-            <Link key={post.id || Math.random()} to={`/article/${post.slug}`} className="flex gap-3 group">
+            <Link key={post.id} to={articlePath(post.slug)} className="flex gap-3 group">
                 <img src={post.image || '/placeholder.svg'} onError={(e) => { e.currentTarget.src = '/placeholder.svg'; }} alt={post.title} className="w-16 h-16 rounded-md object-cover flex-shrink-0" loading="lazy" />
                 <div>
                 <h4 className="text-sm font-medium text-card-foreground group-hover:text-accent transition-colors line-clamp-2 leading-snug">{post.title || 'Untitled'}</h4>
-                <span className="text-xs text-muted-foreground mt-1 block">{post.date ? new Date(post.date).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : 'Unknown Date'}</span>
+                <span className="text-xs text-muted-foreground mt-1 block">{new Date(post.publish_date).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}</span>
                 </div>
             </Link>
             ))}

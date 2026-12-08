@@ -1,155 +1,120 @@
-import fs from "fs";
-import path from "path";
-import { createClient } from "@supabase/supabase-js";
+import fs from "node:fs";
+import path from "node:path";
+import { JSDOM } from "jsdom";
+import { articlePath, publicPages, serializeJson, SITE_URL } from "../src/lib/seo";
+import type { Article } from "../src/types/post";
 
-function loadEnv() {
-  const envPath = path.resolve(process.cwd(), ".env");
-  if (fs.existsSync(envPath)) {
-    const lines = fs.readFileSync(envPath, "utf-8").split("\n");
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (trimmed && !trimmed.startsWith("#")) {
-        const [k, ...rest] = trimmed.split("=");
-        if (k && !process.env[k.trim()]) {
-          process.env[k.trim()] = rest.join("=").trim();
-        }
-      }
+const dist = path.resolve("dist");
+
+function postPath(post: Article) {
+  const { slug } = post;
+  const unsafePath = /[/\\:*?"<>|]/.test(slug) || [...slug].some((character) => character.charCodeAt(0) < 32);
+  if (!slug || slug === "." || slug === ".." || unsafePath) {
+    throw new Error("A published article has a slug that cannot be used as a file path.");
+  }
+  return articlePath(slug);
+}
+
+function writeSitemap(urls: string[]) {
+  const items = urls.map((url) => "  <url><loc>" + new URL(url, SITE_URL).href + "</loc></url>");
+  const xml = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...items,
+    "</urlset>",
+    "",
+  ].join("\n");
+  fs.mkdirSync(dist, { recursive: true });
+  fs.writeFileSync(path.join(dist, "sitemap.xml"), xml);
+}
+
+function readAdSenseConfig(template: string) {
+  const ads = fs.readFileSync(path.join(dist, "ads.txt"), "utf8");
+  const publisherId = ads.match(/^google\.com, (pub-\d{16}), DIRECT, f08c47fec0942fa0$/m)?.[1];
+  if (!publisherId) throw new Error("public/ads.txt is missing the Google AdSense seller record.");
+
+  const clientId = "ca-" + publisherId;
+  const expectedSrc = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=" + clientId;
+  const dom = new JSDOM(template, { includeNodeLocations: true });
+  try {
+    const { document } = dom.window;
+    const loaders = document.querySelectorAll('script[src*="/pagead/js/adsbygoogle.js"]');
+    const [loader] = loaders;
+    if (loaders.length !== 1 || loader.parentElement !== document.head ||
+        loader.getAttribute("src") !== expectedSrc || !loader.hasAttribute("async") ||
+        loader.getAttribute("crossorigin") !== "anonymous") {
+      throw new Error("index.html must include one official AdSense head script that matches public/ads.txt.");
     }
+
+    const { startOffset, endOffset } = dom.nodeLocation(loader);
+    const privateTemplate = template.slice(0, startOffset) + template.slice(endOffset);
+    return { clientId, privateTemplate };
+  } finally {
+    dom.window.close();
   }
 }
 
-loadEnv();
-
-const DOMAIN = "https://uyarcha.tech";
-const distDir = path.resolve(process.cwd(), "dist");
-
-interface RouteMeta {
-  route: string;
-  title: string;
-  description: string;
-  ogImage?: string;
-  contentSnippet?: string;
+function pageFile(pathname: string) {
+  const parts = pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  return path.join(dist, ...parts, "index.html");
 }
 
 async function prerender() {
-  const templatePath = path.join(distDir, "index.html");
-  if (!fs.existsSync(templatePath)) {
-    console.warn("dist/index.html not found, skipping prerender step.");
+  process.env.NODE_ENV ??= "production";
+  const renderer: typeof import("../src/entry-prerender") = await import("../dist-ssr/entry-prerender.js");
+  const { loadPublishedPosts, createPageRenderer } = renderer;
+  const posts = await loadPublishedPosts();
+  const staticPaths = Object.keys(publicPages);
+  const articles = posts.map((post) => ({ pathname: postPath(post), post }));
+  const sitemapUrls = [...staticPaths, ...articles.map(({ pathname }) => pathname)];
+  if (new Set(sitemapUrls.map((url) => url.toLowerCase())).size !== sitemapUrls.length) {
+    throw new Error("Multiple published pages resolve to the same output path.");
+  }
+
+  if (process.argv.includes("--sitemap-only")) {
+    writeSitemap(sitemapUrls);
+    console.log("Generated sitemap with " + sitemapUrls.length + " URLs.");
     return;
   }
 
-  const template = fs.readFileSync(templatePath, "utf-8");
-  console.log("Starting build-time prerender for crawler optimization...");
-
-  const routes: RouteMeta[] = [
-    {
-      route: "/blog",
-      title: "Blog - Engineering, Tech & Tutorials | Uyarcha",
-      description: "Explore in-depth software engineering, modern web technologies, AI tools, and technical tutorials on Uyarcha.",
-    },
-    {
-      route: "/about",
-      title: "About Us | Uyarcha",
-      description: "Learn about Uyarcha: our mission, technology stack, and dedication to high-quality technical blogging.",
-    },
-    {
-      route: "/contact",
-      title: "Contact Us | Uyarcha",
-      description: "Get in touch with the Uyarcha team for collaborations, technical questions, and feedback.",
-    },
-    {
-      route: "/privacy-policy",
-      title: "Privacy Policy | Uyarcha",
-      description: "Uyarcha privacy policy, cookie disclosures, and data protection guidelines.",
-    },
-    {
-      route: "/certificates",
-      title: "Certificates & Achievements | Uyarcha",
-      description: "Verifiable certificates and professional technical credentials.",
-    },
-    {
-      route: "/jobs",
-      title: "Jobs - Tech & Engineering Careers | Uyarcha",
-      description: "Explore tech job openings, engineering roles, and career opportunities at Uyarcha.",
-    },
-    {
-      route: "/internship",
-      title: "Internships & Career Training | Uyarcha",
-      description: "Accelerate your engineering journey with hands-on technical internships and mentorship programs at Uyarcha.",
-    },
+  const template = fs.readFileSync(path.join(dist, "index.html"), "utf8");
+  const { clientId, privateTemplate } = readAdSenseConfig(template);
+  const renderPage = await createPageRenderer(posts);
+  const pages: Array<{ pathname: string; post?: Article; shell?: boolean; statusPage?: boolean }> = [
+    ...staticPaths.map((pathname) => ({ pathname })),
+    ...articles,
+    { pathname: "/internships/" },
+    { pathname: "/admin/", shell: true },
+    { pathname: "/404.html", statusPage: true },
   ];
+  for (const { pathname, post, shell, statusPage } of pages) {
+    const { head, body, state } = await renderPage(pathname, post);
+    if (post && !body.includes("<article ")) throw new Error("Article failed to render at " + pathname);
 
-  // Fetch published articles from Supabase to prerender individual article pages
-  const supabaseUrl = process.env.VITE_SUPABASE_URL;
-  const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY;
+    const accountMeta = pathname === "/"
+      ? '\n    <meta name="google-adsense-account" content="' + clientId + '" />'
+      : "";
+    const prerenderPath = shell || statusPage ? "" : ' data-prerender-path="' + pathname + '"';
+    const root = '<div id="root"' + prerenderPath + ">" + (shell ? "" : body) + "</div>";
+    const stateTag = state.queries.length
+      ? '\n    <script type="application/json" id="prerender-state">' + serializeJson(state) + "</script>"
+      : "";
+    const html = (shell || statusPage ? privateTemplate : template)
+      .replace("<title>Uyarcha</title>", () => head + accountMeta)
+      .replace('<div id="root"></div>', () => root + stateTag);
 
-  if (supabaseUrl && supabaseKey && !supabaseUrl.includes("placeholder")) {
-    try {
-      const supabase = createClient(supabaseUrl, supabaseKey);
-      const { data: posts, error } = await supabase
-        .from("posts")
-        .select("slug, title, excerpt, seo_title, seo_description, image")
-        .eq("status", "published");
-
-      if (!error && posts) {
-        for (const post of posts) {
-          routes.push({
-            route: `/article/${post.slug}`,
-            title: `${post.seo_title || post.title} | Uyarcha`,
-            description: post.seo_description || post.excerpt || "Read this article on Uyarcha.",
-            ogImage: post.image,
-            contentSnippet: post.excerpt || post.title,
-          });
-        }
-      }
-    } catch (e: any) {
-      console.warn("Failed fetching articles during prerender:", e.message);
-    }
+    const file = statusPage ? path.join(dist, "404.html") : pageFile(pathname);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, html);
   }
 
-  for (const item of routes) {
-    const routeDir = path.join(distDir, ...item.route.split("/").filter(Boolean));
-    if (!fs.existsSync(routeDir)) {
-      fs.mkdirSync(routeDir, { recursive: true });
-    }
-
-    let html = template;
-
-    // Inject title
-    html = html.replace(/<title>.*?<\/title>/i, `<title>${item.title}</title>`);
-
-    // Inject or update meta description
-    if (html.includes('<meta name="description"')) {
-      html = html.replace(
-        /<meta name="description"[^>]*>/i,
-        `<meta name="description" content="${item.description.replace(/"/g, '&quot;')}" />`
-      );
-    } else {
-      html = html.replace(
-        "</head>",
-        `  <meta name="description" content="${item.description.replace(/"/g, '&quot;')}" />\n</head>`
-      );
-    }
-
-    // Canonical link
-    const canonical = `<link rel="canonical" href="${DOMAIN}${item.route}" />`;
-    html = html.replace("</head>", `  ${canonical}\n</head>`);
-
-    // Inject crawler-readable pre-rendered body placeholder into #root for bots without JS
-    if (item.contentSnippet) {
-      html = html.replace(
-        '<div id="root"></div>',
-        `<div id="root"><div style="display:none" aria-hidden="true"><h1>${item.title}</h1><p>${item.description}</p></div></div>`
-      );
-    }
-
-    fs.writeFileSync(path.join(routeDir, "index.html"), html);
-  }
-
-  console.log(`Prerender complete: generated static HTML snapshots for ${routes.length} routes.`);
+  writeSitemap(sitemapUrls);
+  fs.copyFileSync("CNAME", path.join(dist, "CNAME"));
+  fs.writeFileSync(path.join(dist, ".nojekyll"), "");
+  console.log("Prerendered " + sitemapUrls.length + " canonical URLs, including " + articles.length + " articles.");
 }
 
-prerender().catch((err) => {
-  console.error("Prerender execution failed:", err);
-  process.exit(0);
+prerender().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
 });

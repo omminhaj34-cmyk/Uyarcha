@@ -4,13 +4,16 @@ import type { Article } from "@/types/post";
 import { getImageUrl } from "@/lib/supabase";
 import { useQueryClient } from "@tanstack/react-query";
 import { getPostBySlug } from "@/queries/posts";
+import { articlePath } from "@/lib/seo";
+import { postKey } from "@/queries/postKeys";
 interface ArticleCardProps {
   article: Article;
   variant?: "default" | "featured" | "compact";
 }
 
 const ArticleCard = ({ article, variant = "default" }: ArticleCardProps) => {
-  const dateStr = new Date(article.publish_date || article.date || "").toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+  const dateStr = new Date(article.publish_date || article.date || "").toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+  const href = articlePath(article.slug);
 
   const heroImg = getImageUrl(article.image, "hero") || '/placeholder.svg';
   const cardImg = getImageUrl(article.image, "card") || '/placeholder.svg';
@@ -19,14 +22,14 @@ const ArticleCard = ({ article, variant = "default" }: ArticleCardProps) => {
   const queryClient = useQueryClient();
   const handlePrefetch = () => {
       queryClient.prefetchQuery({
-          queryKey: ['article', article.slug],
+          queryKey: postKey(article.slug),
           queryFn: () => getPostBySlug(article.slug)
       });
   };
 
   if (variant === "featured") {
     return (
-      <Link to={`/article/${article.slug}`} onMouseEnter={handlePrefetch} className="group block">
+      <Link to={href} onMouseEnter={handlePrefetch} className="group block">
         <div className="relative overflow-hidden rounded-xl aspect-[16/9]">
           <img src={heroImg} alt={article.title} onError={(e) => { e.currentTarget.src = '/placeholder.svg'; }} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
           <div className="absolute inset-0 bg-gradient-to-t from-primary/80 to-transparent" />
@@ -48,7 +51,7 @@ const ArticleCard = ({ article, variant = "default" }: ArticleCardProps) => {
 
   if (variant === "compact") {
     return (
-      <Link to={`/article/${article.slug}`} onMouseEnter={handlePrefetch} className="group flex gap-4 items-start">
+      <Link to={href} onMouseEnter={handlePrefetch} className="group flex gap-4 items-start">
         <img src={thumbImg} alt={article.title} onError={(e) => { e.currentTarget.src = '/placeholder.svg'; }} className="w-24 h-24 rounded-lg object-cover flex-shrink-0" loading="lazy" />
         <div>
           <span className="text-xs font-medium text-accent">{article.category}</span>
@@ -60,7 +63,7 @@ const ArticleCard = ({ article, variant = "default" }: ArticleCardProps) => {
   }
 
   return (
-    <Link to={`/article/${article.slug}`} onMouseEnter={handlePrefetch} className="group block bg-card rounded-xl border border-border overflow-hidden hover:shadow-lg transition-shadow">
+    <Link to={href} onMouseEnter={handlePrefetch} className="group block bg-card rounded-xl border border-border overflow-hidden hover:shadow-lg transition-shadow">
       <div className="aspect-[16/9] overflow-hidden">
         <img src={cardImg} alt={article.title} onError={(e) => { e.currentTarget.src = '/placeholder.svg'; }} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
       </div>

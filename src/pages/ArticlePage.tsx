@@ -1,17 +1,19 @@
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { Helmet } from "react-helmet-async";
 import Layout from "@/components/Layout";
 import ArticleCard from "@/components/ArticleCard";
 import Sidebar from "@/components/Sidebar";
-import { getPostBySlug } from "@/queries/posts";
-import { incrementViews, getRelatedPosts } from "@/lib/db";
+import Seo from "@/components/Seo";
+import { calculateReadTime, incrementViews, getRelatedPosts } from "@/lib/db";
 import { getImageUrl } from "@/lib/supabase";
+import { articlePath, SITE_URL } from "@/lib/seo";
+import { useArticle } from "@/hooks/usePosts";
+import { relatedPostsKey } from "@/queries/postKeys";
 import PageLoader from "@/components/PageLoader";
 import ErrorFallback from "@/components/ErrorFallback";
 import { Facebook, Linkedin, Link2, Clock, Eye, Calendar, User } from "lucide-react";
-import { sanitizeArticleContent } from "@/lib/sanitize";
+import { articleText, sanitizeArticleContent } from "@/lib/sanitize";
 
 const XIcon = ({ className }: { className?: string }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
@@ -22,17 +24,11 @@ import { toast } from "sonner";
 
 
 const ArticlePage = () => {
-  const { slug } = useParams();
-  const navigate = useNavigate();
-
-  const { data: post, isLoading, isError, refetch } = useQuery({
-    queryKey: ['post', slug],
-    queryFn: () => getPostBySlug(slug || ""),
-    enabled: !!slug,
-  });
+  const { slug = "" } = useParams();
+  const { data: post, isLoading, isError, refetch } = useArticle(slug);
 
   const { data: relatedPosts = [] } = useQuery({
-    queryKey: ['related-posts', post?.category, post?.id],
+    queryKey: relatedPostsKey(post?.category, post?.id),
     queryFn: () => getRelatedPosts(post?.category || "", post?.id || ""),
     enabled: !!post,
   });
@@ -50,19 +46,21 @@ const ArticlePage = () => {
 
   if (isLoading) return <PageLoader message="Opening the article..." />;
   
-  if (isError || (!isLoading && !post)) {
+  if (!post) {
     return (
         <Layout>
+            <Seo title={isError ? "Article unavailable | Uyarcha" : "Article not found | Uyarcha"} noIndex={!isError} />
             <ErrorFallback 
-                message="We couldn't find the article you're looking for." 
+                message={isError ? "We couldn't load this article. Please try again." : "We couldn't find the article you're looking for."}
                 onRetry={refetch}
             />
         </Layout>
     );
   }
 
-  const shareUrl = typeof window !== 'undefined' ? window.location.href : "";
-  const shareTitle = post?.title || "";
+  const path = articlePath(post.slug);
+  const shareUrl = new URL(path, SITE_URL).href;
+  const shareTitle = post.title;
 
   const copyToClipboard = () => {
     if (typeof navigator !== 'undefined') {
@@ -71,23 +69,22 @@ const ArticlePage = () => {
     }
   };
 
-  // Feature 8: SEO Automation
-  const seoTitle = post?.seo_title || `${post?.title || "Article"} | Uyarcha`;
-  const seoDescription = post?.seo_description || post?.excerpt || "";
+  const bodyText = articleText(post.content);
+  const excerpt = articleText(post.seo_description || post.excerpt) || bodyText;
+  const description = excerpt.length > 160 ? `${excerpt.slice(0, 157).trimEnd()}…` : excerpt;
+  const image = getImageUrl(post.image);
+  const published = new Date(post.publish_date || post.created_at);
+  const publishedAt = Number.isNaN(published.getTime()) ? undefined : published.toISOString();
 
   return (
     <Layout>
-      <Helmet>
-        <title>{seoTitle}</title>
-        <meta name="description" content={seoDescription} />
-        {post.seo_keywords && <meta name="keywords" content={post.seo_keywords} />}
-        <meta property="og:title" content={seoTitle} />
-        <meta property="og:description" content={seoDescription} />
-        <meta property="og:image" content={post.image || ""} />
-        <meta property="og:type" content="article" />
-        <meta name="twitter:card" content="summary_large_image" />
-        <meta name="author" content={post?.author || "Uyarcha"} />
-      </Helmet>
+      <Seo
+        title={post.seo_title?.trim() || `${post.title} | Uyarcha`}
+        description={description}
+        path={path}
+        image={image || undefined}
+        article={{ headline: post.title, publishedAt, author: post.author }}
+      />
 
       <article className="container py-8 max-w-7xl">
         <nav className="text-sm text-muted-foreground mb-8">
@@ -105,17 +102,19 @@ const ArticlePage = () => {
               <h1 className="font-display text-4xl md:text-5xl font-bold tracking-tight text-foreground leading-tight">{post.title}</h1>
               
               <div className="flex flex-wrap items-center gap-6 text-sm text-muted-foreground pb-6 border-b border-border">
-                <div className="flex items-center gap-2">
+                {post.author && (
+                  <div className="flex items-center gap-2">
                     <User size={16} />
-                    <span className="font-medium text-foreground">{post?.author || "Uyarcha"}</span>
-                </div>
+                    <span className="font-medium text-foreground">{post.author}</span>
+                  </div>
+                )}
                 <div className="flex items-center gap-2">
                     <Calendar size={16} />
-                    <span>{new Date(post?.publish_date || post?.date || new Date()).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}</span>
+                    <time dateTime={publishedAt}>{publishedAt && published.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })}</time>
                 </div>
                 <div className="flex items-center gap-2">
                     <Clock size={16} />
-                    <span>{post?.readTime || "Read"}</span>
+                    <span>{post.readTime || calculateReadTime(bodyText)}</span>
                 </div>
                 <div className="flex items-center gap-2">
                     <Eye size={16} />
@@ -142,7 +141,7 @@ const ArticlePage = () => {
 
             <div className="rounded-2xl overflow-hidden aspect-video shadow-2xl">
               <img 
-                src={post.image || "/placeholder.svg"} 
+                src={image || "/placeholder.svg"}
                 alt={post.title} 
                 className="w-full h-full object-cover bg-muted" 
                 onError={(e) => { (e.target as HTMLImageElement).src = "/placeholder.svg"; }}

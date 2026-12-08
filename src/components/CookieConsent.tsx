@@ -8,12 +8,7 @@ import {
 } from "@/lib/cookieConsent";
 
 
-/**
- * CookieConsent: Responsive consent banner.
- * Allows users to choose between essential-only cookies or accepting advertising/performance cookies.
- * Note: For publishers serving ads to EEA, UK, and Swiss users, Google requires using a
- * Google-certified CMP integrated with the IAB TCF (configurable via Google AdSense > Privacy & messaging).
- */
+/** Stores first-party preferences. Google's CMP manages advertising consent independently. */
 export const CookieConsent = () => {
   const [isVisible, setIsVisible] = useState(false);
 
@@ -59,7 +54,7 @@ export const CookieConsent = () => {
           <div className="space-y-1">
             <h3 className="text-sm font-bold tracking-tight text-foreground">Cookie & Privacy Preferences</h3>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Uyarcha uses essential storage for site operation and security. When enabled, third-party advertising partners such as Google AdSense may use cookies to serve relevant advertisements.
+              Uyarcha uses essential storage for site operation and security. These choices apply to Uyarcha's site features. Google's consent message manages advertising choices where available.
             </p>
           </div>
         </div>
@@ -84,7 +79,7 @@ export const CookieConsent = () => {
               onClick={handleAccept}
               className="px-4 py-1.5 rounded-lg bg-accent text-accent-foreground text-xs font-bold hover:opacity-90 shadow-md shadow-accent/20 transition-all flex items-center gap-1.5"
             >
-              <Check size={14} /> Accept All
+              <Check size={14} /> Allow Optional
             </button>
           </div>
         </div>

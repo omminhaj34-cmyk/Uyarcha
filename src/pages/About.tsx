@@ -1,6 +1,5 @@
 import Layout from "@/components/Layout";
 import { Link } from "react-router-dom";
-import { Helmet } from "react-helmet-async";
 import {
   Code2,
   Cpu,
@@ -20,15 +19,6 @@ import {
 const About = () => {
   return (
     <Layout>
-      <Helmet>
-        <title>About Uyarcha — Technology, Programming & Learning</title>
-        <meta
-          name="description"
-          content="Learn about Uyarcha, an educational technology publication and learning platform sharing practical tutorials, programming guides, and insights on AI, web development, and data science."
-        />
-        <link rel="canonical" href="https://uyarcha.tech/about" />
-      </Helmet>
-
       <section className="container py-12 md:py-20 animate-fade-in max-w-4xl mx-auto">
         {/* Breadcrumb Navigation */}
         <nav className="text-sm text-muted-foreground mb-8 flex items-center gap-2">
@@ -320,7 +310,7 @@ const About = () => {
               <span>How We Support Our Work</span>
             </div>
             <p className="text-muted-foreground leading-relaxed">
-              Uyarcha is committed to providing free, open access to educational content without requiring paywalls or mandatory subscriptions. To offset the recurring operational costs of domain registration, cloud hosting, edge database services, and media storage, our website is configured to display digital advertisements through <strong>Google AdSense</strong> and trusted advertising networks.
+              Uyarcha provides free access to its articles. If enabled, advertising through <strong>Google AdSense</strong> can help cover domain registration, hosting, and media storage costs.
             </p>
             <p className="text-muted-foreground leading-relaxed">
               Our advertising principles are clear and uncompromising:

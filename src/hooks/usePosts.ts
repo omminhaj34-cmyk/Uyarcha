@@ -1,9 +1,10 @@
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getPublishedPosts, getFeaturedPosts, getTrendingPosts, getPostBySlug, getRelatedPosts } from "@/queries/posts";
+import { featuredPostsKey, postKey, publishedPostsKey, relatedPostsKey } from "@/queries/postKeys";
 
 export const usePublishedPosts = (categoryFilter?: string | null, tagFilter?: string | null, debouncedSearch?: string | null) => {
   return useInfiniteQuery({
-    queryKey: ['published-posts-infinite', categoryFilter, tagFilter, debouncedSearch],
+    queryKey: publishedPostsKey(categoryFilter || null, tagFilter || null, debouncedSearch || null),
     queryFn: ({ pageParam = null }: { pageParam: string | null | any }) => getPublishedPosts(pageParam, 10, categoryFilter, tagFilter, debouncedSearch),
     initialPageParam: null,
     getNextPageParam: (lastPage) => {
@@ -22,7 +23,7 @@ export const usePublishedPosts = (categoryFilter?: string | null, tagFilter?: st
 
 export const useFeaturedPosts = () => {
   return useQuery({
-    queryKey: ['featured-posts'],
+    queryKey: featuredPostsKey,
     queryFn: getFeaturedPosts,
     staleTime: 1000 * 60 * 5,
     gcTime: 1000 * 60 * 30,
@@ -42,7 +43,7 @@ export const useTrendingPosts = () => {
 
 export const useArticle = (slug: string) => {
   return useQuery({
-    queryKey: ['article', slug],
+    queryKey: postKey(slug),
     queryFn: () => getPostBySlug(slug),
     staleTime: 1000 * 60 * 5,
     gcTime: 1000 * 60 * 30,
@@ -53,7 +54,7 @@ export const useArticle = (slug: string) => {
 
 export const useRelatedPosts = (category: string, currentId: string) => {
   return useQuery({
-    queryKey: ['related-posts', category, currentId],
+    queryKey: relatedPostsKey(category, currentId),
     queryFn: () => getRelatedPosts(category, currentId),
     staleTime: 1000 * 60 * 5,
     gcTime: 1000 * 60 * 30,

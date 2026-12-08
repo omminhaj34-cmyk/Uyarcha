@@ -181,7 +181,7 @@ export async function getRelatedPosts(category: string, currentId: string, limit
 
   const { success, data } = await safeQuery<Article[]>(query);
   if (success && data && data.length > 0) return data;
-  return getPublishedPosts(); 
+  return (await getPublishedPosts()).filter((post) => post.id !== currentId).slice(0, limit);
 }
 
 /* ======================

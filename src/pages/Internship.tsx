@@ -1,4 +1,3 @@
-import { Helmet } from "react-helmet-async";
 import { Link } from "react-router-dom";
 import { GraduationCap, ArrowRight, Code, Cpu, Database, CheckCircle2 } from "lucide-react";
 import Layout from "@/components/Layout";
@@ -30,14 +29,6 @@ const tracks = [
 const Internship = () => {
   return (
     <Layout>
-      <Helmet>
-        <title>Internship - Uyarcha</title>
-        <meta
-          name="description"
-          content="Accelerate your engineering journey with hands-on technical internships and mentorship programs at Uyarcha."
-        />
-      </Helmet>
-
       <div className="container py-12 md:py-16 animate-fade-in max-w-5xl min-h-[70vh]">
         {/* Header Section */}
         <div className="flex flex-col gap-4 mb-12">

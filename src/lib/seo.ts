@@ -1,0 +1,48 @@
+export const SITE_URL = "https://uyarcha.tech";
+
+export const publicPages = {
+  "/": {
+    title: "Uyarcha | Technology, AI and Software Engineering",
+    description: "Read Uyarcha's articles on technology, AI, software engineering, and practical web development.",
+  },
+  "/blog/": {
+    title: "Technology and Engineering Blog | Uyarcha",
+    description: "Browse Uyarcha's coverage of technology, AI, programming, and web development.",
+  },
+  "/about/": {
+    title: "About Uyarcha",
+    description: "Learn about Uyarcha's mission, editorial approach, and the people behind the technology publication.",
+  },
+  "/contact/": {
+    title: "Contact Uyarcha",
+    description: "Contact Uyarcha with editorial feedback, collaboration ideas, and questions about the site.",
+  },
+  "/privacy-policy/": {
+    title: "Privacy Policy | Uyarcha",
+    description: "Read how Uyarcha handles personal information, cookies, third-party services, and privacy choices.",
+  },
+  "/certificates/": {
+    title: "Certificates and Achievements | Uyarcha",
+    description: "Explore verifiable certificates, achievements, and professional technical credentials on Uyarcha.",
+  },
+  "/jobs/": {
+    title: "Technology Jobs and Careers | Uyarcha",
+    description: "Browse technology roles and filter openings by work arrangement and employment type.",
+  },
+  "/internship/": {
+    title: "Internships and Career Training | Uyarcha",
+    description: "Learn about hands-on technical internships, mentoring, and career training at Uyarcha.",
+  },
+};
+
+export function directoryPath(pathname: string) {
+  return pathname.replace(/\/+$/, "") + "/";
+}
+
+export function articlePath(slug: string) {
+  return `/article/${encodeURIComponent(slug)}/`;
+}
+
+export function serializeJson(value: unknown) {
+  return JSON.stringify(value).replace(/</g, "\\u003c");
+}
