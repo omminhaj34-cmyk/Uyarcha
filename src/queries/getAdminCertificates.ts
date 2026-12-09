@@ -52,16 +52,18 @@ export async function getAdminCertificates(): Promise<Certificate[]> {
   }
 }
 
-export async function getCertificateContentForAdmin(id: string) {
+type CertificateDetails = Pick<Certificate, "description" | "pricing_type" | "price" | "currency">;
+
+export async function getCertificateContentForAdmin(id: string): Promise<CertificateDetails | null> {
   try {
     const { data, error } = await supabase
       .from("certificates")
       .select("description, pricing_type, price, currency")
       .eq("id", id)
-      .maybeSingle();
+      .maybeSingle<CertificateDetails>();
 
     if (!error && data) {
-      return data;
+      return { ...data, price: data.price == null ? data.price : Number(data.price) };
     }
 
     // Fallback if pricing columns don't exist

@@ -2,7 +2,7 @@ import Layout from "@/components/Layout";
 import ArticleCard from "@/components/ArticleCard";
 import Sidebar from "@/components/Sidebar";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getFeaturedPosts, getPublishedPosts, getTrendingPosts } from "@/queries/posts";
+import { getFeaturedPosts, getPublishedPosts, getTrendingPosts, type PostCursor } from "@/queries/posts";
 import ErrorFallback from "@/components/ErrorFallback";
 import { Link } from "react-router-dom";
 import { TrendingUp, ArrowRight, Zap } from "lucide-react";
@@ -21,8 +21,8 @@ const Index = () => {
   useEffect(() => {
      queryClient.prefetchInfiniteQuery({
          queryKey: publishedPostsKey(null, null, null),
-         queryFn: ({ pageParam = null }) => getPublishedPosts(pageParam as string | null, 10, null, null, null),
-         initialPageParam: null as string | null
+         queryFn: ({ pageParam }) => getPublishedPosts(pageParam, 10),
+         initialPageParam: null as PostCursor | null
      });
   }, [queryClient]);
 

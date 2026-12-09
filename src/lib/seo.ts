@@ -1,5 +1,10 @@
 export const SITE_URL = "https://uyarcha.tech";
 
+// The longer edition includes the entire article at the original URL.
+export const preferredArticleSlugs: Readonly<Record<string, string | undefined>> = {
+  "ai-vs-human-jobs-what-will-actually-change-by-2030": "ai-vs-human-jobs-what-will-actually-change-by-2030-1",
+};
+
 export const publicPages = {
   "/": {
     title: "Uyarcha | Technology, AI and Software Engineering",

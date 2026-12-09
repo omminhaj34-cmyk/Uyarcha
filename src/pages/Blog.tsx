@@ -9,8 +9,6 @@ import { useState, useEffect } from "react";
 import { Search, Loader2 } from "lucide-react";
 import { usePublishedPosts } from "@/hooks/usePosts";
 
-import type { Article } from "@/types/post";
-
 /**
  * Feature 17: Load More Pagination
  * Feature 1: Debounced Search
@@ -26,19 +24,22 @@ const Blog = () => {
   const initialSearch = searchParams.get("search") || "";
 
   const [searchTerm, setSearchTerm] = useState(initialSearch);
-  const [debouncedSearch, setDebouncedSearch] = useState(initialSearch);
+  const debouncedSearch = initialSearch;
+
+  useEffect(() => setSearchTerm(initialSearch), [initialSearch]);
 
   useEffect(() => {
+    if (searchTerm === initialSearch) return;
     const timer = setTimeout(() => {
-      setDebouncedSearch(searchTerm);
-      if (searchTerm) {
-        setSearchParams(prev => { prev.set("search", searchTerm); return prev; });
-      } else {
-        setSearchParams(prev => { prev.delete("search"); return prev; });
-      }
+      setSearchParams((previous) => {
+        const next = new URLSearchParams(previous);
+        if (searchTerm) next.set("search", searchTerm);
+        else next.delete("search");
+        return next;
+      }, { replace: true });
     }, 300);
     return () => clearTimeout(timer);
-  }, [searchTerm, setSearchParams]);
+  }, [initialSearch, searchTerm, setSearchParams]);
 
   // Feature 17: useInfiniteQuery for "Load More" from hooks layer
   const {
@@ -64,16 +65,7 @@ const Blog = () => {
   }
   if (isError) return <ErrorFallback message="We couldn't load the blog posts. Check your connection." onRetry={refetch} />;
 
-  const allArticles = data?.pages.flat() || [];
-  
-  // Local filtering for tags (server only does title/excerpt/category currently)
-  let filtered = allArticles;
-  if (categoryFilter) {
-      filtered = filtered.filter(a => a.category.toLowerCase() === categoryFilter.toLowerCase());
-  }
-  if (tagFilter) {
-    filtered = filtered.filter(a => a.tags?.some(t => t.toLowerCase() === tagFilter.toLowerCase()));
-  }
+  const filtered = data?.pages.flat() || [];
 
   return (
     <Layout>
@@ -96,7 +88,7 @@ const Blog = () => {
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground/60" size={18} />
             <input
               type="text"
-              placeholder="Search by title, tag or category..."
+              placeholder="Search by title, excerpt or category..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-12 pr-4 py-3 rounded-2xl border border-border bg-card shadow-sm focus:outline-none focus:ring-2 focus:ring-accent/20 transition-all font-medium"
@@ -114,7 +106,7 @@ const Blog = () => {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
           <div className="lg:col-span-2 space-y-12">
             {filtered.length === 0 ? (
-              <div className="bg-card border border-border border-dashed rounded-3xl p-24 text-center">
+              <div className="bg-card border border-border border-dashed rounded-3xl px-4 py-12 sm:p-16 text-center [overflow-wrap:anywhere]">
                 <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-muted mb-6 ring-8 ring-muted/20">
                   <Search size={40} className="text-muted-foreground/40" />
                 </div>

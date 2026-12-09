@@ -10,6 +10,7 @@ interface SeoProps {
     headline: string;
     publishedAt?: string;
     author?: string;
+    language: string;
   };
   noIndex?: boolean;
 }
@@ -24,6 +25,7 @@ export default function Seo({ title, description, path, image, article, noIndex 
     description,
     mainEntityOfPage: canonical,
     datePublished: article.publishedAt,
+    inLanguage: article.language,
     image,
     author: article.author ? { "@type": "Person", name: article.author } : undefined,
     publisher: { "@type": "Organization", name: "Uyarcha", url: SITE_URL },

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { JSDOM } from "jsdom";
-import { SITE_URL } from "../src/lib/seo";
+import { preferredArticleSlugs, publicPages as staticPages, SITE_URL } from "../src/lib/seo";
 
 const dist = path.resolve("dist");
 const publisherId = "pub-8996208740213790";
@@ -13,8 +13,9 @@ const htmlFiles = readdirSync(dist, { recursive: true }).filter((file) => file.e
 const pages = new Set(htmlFiles.map((file) => file.split(path.sep).join("/")));
 const sellerRecord = "google.com, " + publisherId + ", DIRECT, f08c47fec0942fa0";
 
-assert.ok(readFileSync(path.join(dist, "ads.txt"), "utf8").split(/\r?\n/).includes(sellerRecord),
-  "dist/ads.txt must contain the supplied publisher's seller record");
+assert.equal(readFileSync(path.join(dist, "ads.txt"), "utf8").trimEnd(), sellerRecord);
+assert.equal(readFileSync(path.join(dist, "robots.txt"), "utf8").replace(/\r\n/g, "\n").trimEnd(),
+  `User-agent: *\nAllow: /\n\nSitemap: ${SITE_URL}/sitemap.xml`);
 assert.ok(pages.has("index.html"), "The homepage must be in the production output");
 assert.ok(pages.has("internships/index.html"), "The public internship alias must be in the production output");
 for (const file of excluded) {
@@ -22,14 +23,23 @@ for (const file of excluded) {
 }
 
 const sitemap = new JSDOM(readFileSync(path.join(dist, "sitemap.xml"), "utf8"), { contentType: "application/xml" });
+const canonicalUrls = new Map<string, string>();
 try {
-  const locations = [...sitemap.window.document.getElementsByTagName("loc")];
-  assert.ok(locations.length > 0, "The sitemap must include public pages");
+  const namespace = "http://www.sitemaps.org/schemas/sitemap/0.9";
+  assert.equal(sitemap.window.document.documentElement.namespaceURI, namespace);
+  const locations = [...sitemap.window.document.getElementsByTagNameNS(namespace, "loc")];
   for (const location of locations) {
     const url = new URL(location.textContent);
     assert.equal(url.origin, SITE_URL);
+    assert.ok(url.pathname.endsWith("/") && !url.search && !url.hash, "Non-canonical sitemap URL: " + url.href);
     const file = decodeURIComponent(url.pathname.slice(1)) + "index.html";
-    assert.ok(pages.has(file) && !excluded.has(file), "Sitemap URL has no public HTML: " + url.href);
+    assert.ok(pages.has(file) && !excluded.has(file) && file !== "internships/index.html",
+      "Sitemap URL must resolve to canonical public HTML: " + url.href);
+    assert.ok(!canonicalUrls.has(file), "Duplicate sitemap URL: " + url.href);
+    canonicalUrls.set(file, url.href);
+  }
+  for (const pathname of Object.keys(staticPages)) {
+    assert.ok(canonicalUrls.has(pathname.slice(1) + "index.html"), "Missing page from sitemap: " + pathname);
   }
 } finally {
   sitemap.window.close();
@@ -44,7 +54,30 @@ for (const file of pages) {
     assert.equal(document.querySelectorAll("ins.adsbygoogle, [data-ad-slot]").length, 0, file + " renders an ad slot");
     if (excluded.has(file)) {
       assert.equal(loaders.length, 0, file + " must skip AdSense");
+      assert.match(document.querySelector('meta[name="robots"]')?.getAttribute("content") || "", /\bnoindex\b/);
       continue;
+    }
+    let canonical = file === "internships/index.html" ? SITE_URL + "/internship/" : canonicalUrls.get(file);
+    if (file.startsWith("article/") && !canonical) {
+      const slug = file.slice("article/".length, -"/index.html".length);
+      const preferredSlug = preferredArticleSlugs[slug];
+      assert.ok(preferredSlug, file + " must be represented in the sitemap");
+      canonical = canonicalUrls.get(`article/${preferredSlug}/index.html`);
+    }
+    assert.ok(canonical, file + " must be represented in the sitemap");
+    assert.equal(document.querySelectorAll('link[rel="canonical"]').length, 1, file);
+    assert.equal(document.querySelector('link[rel="canonical"]')?.getAttribute("href"), canonical, file);
+    assert.equal(document.querySelector('meta[property="og:url"]')?.getAttribute("content"), canonical, file);
+    assert.ok(document.title && document.querySelector('meta[name="description"]')?.getAttribute("content"), file + " needs SEO metadata");
+    assert.ok(document.querySelector('main h1')?.textContent?.trim(), file + " must have visible content before JavaScript");
+    if (file.startsWith("article/")) {
+      const content = document.querySelector("article [data-article-content]");
+      assert.ok(content?.textContent?.trim() || content?.querySelector("img"), file + " must contain the article body");
+      const json = document.querySelector('script[type="application/ld+json"]')?.textContent;
+      assert.ok(json, file + " must include article structured data");
+      const structuredData = JSON.parse(json);
+      assert.equal(structuredData["@type"], "BlogPosting", file);
+      assert.equal(structuredData.mainEntityOfPage, canonical, file);
     }
     assert.equal(loaders.length, 1, file + " must contain one AdSense script");
     const [loader] = loaders;
@@ -61,4 +94,4 @@ for (const file of pages) {
   }
 }
 
-console.log(`Verified one official AdSense tag in each of ${publicPages} public HTML files, with matching ads.txt and zero manual placements.`);
+console.log(`Verified ads.txt, crawler rules, sitemap, metadata and prerendered content for ${publicPages} public HTML files. No manual ad placements.`);

@@ -73,6 +73,7 @@ const ArticlePage = () => {
   const excerpt = articleText(post.seo_description || post.excerpt) || bodyText;
   const description = excerpt.length > 160 ? `${excerpt.slice(0, 157).trimEnd()}…` : excerpt;
   const image = getImageUrl(post.image);
+  const language = /[\u0d00-\u0d7f]/u.test(post.title) ? "ml" : "en";
   const published = new Date(post.publish_date || post.created_at);
   const publishedAt = Number.isNaN(published.getTime()) ? undefined : published.toISOString();
 
@@ -81,22 +82,22 @@ const ArticlePage = () => {
       <Seo
         title={post.seo_title?.trim() || `${post.title} | Uyarcha`}
         description={description}
-        path={path}
+        path={articlePath(post.canonicalSlug || post.slug)}
         image={image || undefined}
-        article={{ headline: post.title, publishedAt, author: post.author }}
+        article={{ headline: post.title, publishedAt, author: post.author, language }}
       />
 
-      <article className="container py-8 max-w-7xl">
-        <nav className="text-sm text-muted-foreground mb-8">
+      <article className="container py-8 max-w-7xl" lang={language}>
+        <nav aria-label="Breadcrumb" className="mb-8 flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
           <Link to="/" className="hover:text-accent transition-colors">Home</Link>
-          <span className="mx-2">/</span>
+          <span aria-hidden="true">/</span>
           <Link to="/blog" className="hover:text-accent transition-colors">Blog</Link>
-          <span className="mx-2">/</span>
-          <span className="text-foreground font-medium truncate">{post.title}</span>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page" className="min-w-0 font-medium text-foreground [overflow-wrap:anywhere]">{post.title}</span>
         </nav>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
-          <div className="lg:col-span-2 space-y-8">
+          <div className="min-w-0 lg:col-span-2 space-y-8 [overflow-wrap:anywhere]">
             <header className="space-y-6">
               <span className="inline-block px-3 py-1 text-xs font-semibold rounded-full bg-accent text-accent-foreground">{post.category}</span>
               <h1 className="font-display text-4xl md:text-5xl font-bold tracking-tight text-foreground leading-tight">{post.title}</h1>
@@ -150,7 +151,8 @@ const ArticlePage = () => {
             </div>
 
             <div 
-              className="prose prose-lg dark:prose-invert max-w-none 
+              data-article-content
+              className="prose prose-lg dark:prose-invert max-w-none
                 prose-headings:font-display prose-headings:font-bold 
                 prose-p:leading-relaxed prose-img:rounded-xl"
               dangerouslySetInnerHTML={{ __html: sanitizeArticleContent(post.content) }}
@@ -158,9 +160,9 @@ const ArticlePage = () => {
 
 
             {post.tags && post.tags.length > 0 && (
-              <div className="flex flex-wrap gap-2 pt-12 border-t border-border">
+                <div className="flex flex-wrap gap-2 pt-12 border-t border-border">
                 {post.tags.map(tag => (
-                  <Link key={tag} to={`/blog?tag=${tag}`} className="px-3 py-1 bg-muted rounded-md text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors">
+                  <Link key={tag} to={`/blog?tag=${encodeURIComponent(tag)}`} className="px-3 py-1 bg-muted rounded-md text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors">
                     #{tag}
                   </Link>
                 ))}

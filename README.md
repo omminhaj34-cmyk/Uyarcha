@@ -14,7 +14,7 @@ Live site: [https://uyarcha.tech](https://uyarcha.tech)
 - **Database & Auth**: Supabase PostgreSQL with Row Level Security (RLS) & Supabase Auth + TOTP Multi-Factor Authentication (AAL2)
 - **Storage**: Supabase Storage for secure media uploads with strict MIME validation
 - **Serverless / Edge Functions**: Supabase Edge Functions (Deno + Resend + Cloudflare Turnstile verification)
-- **Hosting**: GitHub Pages publishes the root of the `gh-pages` branch at `https://uyarcha.tech`.
+- **Hosting**: Cloudflare Pages builds the frontend from GitHub for `https://uyarcha.tech`.
 
 ---
 
@@ -22,8 +22,8 @@ Live site: [https://uyarcha.tech](https://uyarcha.tech)
 
 ### Prerequisites
 
-- Node.js 22 or higher
-- npm (v9 or higher)
+- Node.js 24.19.0 (Cloudflare and verification version)
+- npm (bundled with Node.js)
 - A Supabase project
 
 ### 1. Install dependencies
@@ -32,7 +32,7 @@ Live site: [https://uyarcha.tech](https://uyarcha.tech)
 npm ci
 ```
 
-Run this from the project root after extracting `Uyarcha-AdSense-Final.zip` or checking out the source.
+Run this from the project root after extracting `Uyarcha-Cloudflare-Pages.zip` or checking out the source.
 
 ### 2. Configure Environment Variables
 
@@ -82,53 +82,49 @@ npm run verify:adsense
 
 The build reads published, non-deleted articles from Supabase and generates visible HTML, metadata, and a sitemap in `dist/`. Rebuild and redeploy after publishing, editing, or unpublishing an article to refresh the static pages and sitemap.
 
-## Deploy to uyarcha.tech
+Both existing editions of “AI vs Human Jobs” keep their URLs and full bodies. When both editions are published with the same title, the shorter edition points to the full edition as canonical, and the sitemap lists the full edition.
 
-The ZIP includes a built `dist/` folder for the existing Uyarcha Supabase project. You can publish those files directly or rebuild with the environment above. In GitHub, keep **Settings → Pages → Build and deployment** set to **Deploy from a branch**, branch `gh-pages`, folder `/(root)`, with custom domain `uyarcha.tech`. The source files and environment file do not belong on the Pages branch.
+## Deploy to Cloudflare Pages
 
-With write access to the repository, run these commands in PowerShell from the extracted project directory. They replace the files in a fresh clone of the Pages branch with the contents of `dist/`, including `CNAME`, `.nojekyll`, and `404.html`.
+Import the existing `omminhaj34-cmyk/Uyarcha` repository from **Workers & Pages → Create application → Pages → Connect to Git**. Extract the ZIP into the repository root and review the changes before committing them to `main`. Apply the source deletions too, including `public/sitemap.xml` and `src/components/AdSenseSlot.tsx`. The ZIP’s `dist/` is a verified build snapshot for inspection. Cloudflare builds `dist/` from Git on each deploy. Keep `dist/`, `.env`, local certificates, and the ZIP out of the commit. [Cloudflare Git integration](https://developers.cloudflare.com/pages/get-started/git-integration/)
 
-```powershell
-$buildPath = (Resolve-Path -LiteralPath '.\dist').Path
-$tempPath = (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path
-$releasePath = Join-Path $tempPath ('Uyarcha-pages-' + [guid]::NewGuid().ToString('N'))
-git clone --branch gh-pages --single-branch https://github.com/omminhaj34-cmyk/Uyarcha.git $releasePath
-if ($LASTEXITCODE -ne 0) { throw 'Could not clone the GitHub Pages branch.' }
+| Setting | Value |
+| --- | --- |
+| Framework preset | React (Vite) |
+| Production branch | `main` |
+| Root directory | Repository root (leave blank) |
+| Build command | `npm ci --include=dev && npm run build && npm run verify:adsense` |
+| Build output directory | `dist` |
+| Build system | Version 3 |
 
-$clonedPath = (Resolve-Path -LiteralPath $releasePath).Path
-$cloneRoot = git -C $clonedPath rev-parse --show-toplevel
-if ($LASTEXITCODE -ne 0 -or
-    $clonedPath -ne $releasePath -or
-    [IO.Path]::GetFullPath($cloneRoot) -ne $clonedPath) {
-    throw 'The release folder is not the fresh Pages clone.'
-}
-git -C $clonedPath rm -r -- .
-if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the fresh Pages clone.' }
-Get-ChildItem -LiteralPath $buildPath -Force | ForEach-Object {
-    Copy-Item -LiteralPath $_.FullName -Destination $clonedPath -Recurse -Force -ErrorAction Stop
-}
-git -C $clonedPath add -A
-if ($LASTEXITCODE -ne 0) { throw 'Could not stage the Pages release.' }
-git -C $clonedPath diff --cached --stat
-git -C $clonedPath commit -m 'Deploy Uyarcha AdSense verification'
-if ($LASTEXITCODE -ne 0) { throw 'Could not commit the Pages release.' }
-git -C $clonedPath push origin gh-pages
-```
+Set these variables for **Production** before the first build. Use the same settings for **Preview** builds if you enable them.
 
-When GitHub Pages finishes publishing, check the seller file and the script on the live site:
+| Variable | Value |
+| --- | --- |
+| `NODE_VERSION` | `24.19.0` |
+| `SKIP_DEPENDENCY_INSTALL` | `1`. The build command installs the npm lockfile explicitly. |
+| `VITE_SUPABASE_URL` | `https://wegmsnuotmcdgqudhpov.supabase.co` |
+| `VITE_SUPABASE_ANON_KEY` | The existing project’s public `anon` or publishable API key. Use the value from the working site’s `.env` or the Supabase project’s API Keys page. |
+| `VITE_TURNSTILE_SITE_KEY` | Optional. Set the existing public widget key if the deployed contact function requires Turnstile. The tested configuration leaves it unset. |
 
-```powershell
-curl.exe -fsS https://uyarcha.tech/ads.txt
-curl.exe -fsS https://uyarcha.tech/blog/ | Select-String -SimpleMatch 'adsbygoogle.js?client=ca-pub-8996208740213790'
-```
+Vite exposes `VITE_*` values in the browser bundle. Keep service-role keys, database credentials, `RESEND_API_KEY`, and `TURNSTILE_SECRET_KEY` out of Pages variables. The contact function reads its existing secrets on Supabase, including `CONTACT_RECIPIENT_EMAIL` if configured. Pages runs a static frontend. Supabase continues to own authentication, MFA, storage, database operations, and the contact Edge Function. [Cloudflare build settings](https://developers.cloudflare.com/pages/configuration/build-configuration/) · [Cloudflare build image](https://developers.cloudflare.com/pages/configuration/build-image/)
+
+### Cut over the existing domain
+
+1. Deploy `main` and test the assigned `*.pages.dev` URL before changing DNS. Check `/ads.txt`, `/robots.txt`, `/sitemap.xml`, direct article links, `/admin/`, `/jobs/`, `/certificates/`, and both `/internship/` and `/internships/`. An unknown route should return HTTP 404. The generated HTML has production canonicals and the Pages hosts send `X-Robots-Tag: noindex`. The existing contact function permits the production origin and HTTP localhost, so test delivery on `https://uyarcha.tech` after cutover.
+2. Add `uyarcha.tech` as a zone in the same Cloudflare account as the project. Its nameservers currently belong to the registrar’s DNS provider. Copy and verify the existing DNS records, including email and verification records. Keep the GitHub Pages web records during nameserver setup. Update the registrar to the Cloudflare-assigned nameservers and follow Cloudflare’s DNSSEC guidance if the current zone is signed. [Cloudflare DNS setup](https://developers.cloudflare.com/dns/zone-setups/full-setup/setup/)
+3. Once the zone is active and the preview is healthy, open the Pages project’s **Custom domains → Set up a custom domain**. Add `uyarcha.tech` and `www.uyarcha.tech`. Replace the old GitHub Pages apex A/AAAA records and `www` CNAME as needed so these web hostnames use the records Cloudflare Pages provisions. Keep the prior records available for rollback. Wait for both domains and their TLS certificates to become active. [Pages custom domains](https://developers.cloudflare.com/pages/configuration/custom-domains/)
+4. In the Cloudflare zone’s Redirect Rules, add a **301** for `http.host eq "www.uyarcha.tech"` with dynamic target `concat("https://uyarcha.tech", http.request.uri.path)` and **Preserve query string** enabled. Enable **Always Use HTTPS** for the zone. Confirm that `http://uyarcha.tech/ads.txt` and `https://www.uyarcha.tech/ads.txt` both reach `https://uyarcha.tech/ads.txt`. [Cloudflare Single Redirects](https://developers.cloudflare.com/rules/url-forwarding/single-redirects/settings/)
+5. On the production hostname, check that `ads.txt` returns HTTP 200 as plain text with `google.com, pub-8996208740213790, DIRECT, f08c47fec0942fa0`. Open a sitemap article with JavaScript disabled and verify its visible body and canonical. Check the public listings and admin sign-in, and test the contact form on the production origin.
+
+Keep the current GitHub Pages deployment available during validation. Should you need to switch back, restore its web DNS records. After each publish, edit, unpublish, or deletion in Supabase, redeploy Cloudflare Pages from `main` to refresh the static pages and sitemap. Do the same when a scheduled article becomes public. Until that build completes, the browser can load a newly published article from Supabase, while a direct crawler request can still receive the fallback HTTP 404. The generated snapshot may continue serving the previous version of edited or unpublished content until deployment.
 
 ## AdSense verification and consent
 
-1. In AdSense **Ads → Overview**, leave Auto ads off for `uyarcha.tech` during review. The public HTML contains one official async AdSense script. The app renders no manual ad slots. [Google Auto ads settings](https://support.google.com/adsense/answer/9262418)
-2. After the Pages deployment, open **Sites → uyarcha.tech**, select the AdSense code snippet, and verify ownership. AdSense can also verify the matching seller entry at the site root. Google only serves ads after the site reaches **Ready**. [Google site verification](https://support.google.com/adsense/answer/7584263) · [AdSense site status](https://support.google.com/adsense/answer/12131223)
-3. Before enabling ads, create and publish Google's certified message in **Privacy & messaging → European regulations** for `uyarcha.tech`. Set the privacy policy URL to `https://uyarcha.tech/privacy-policy/` and offer consent, refusal, and preference management. Configure any other applicable regional messages. Uyarcha's cookie controls save site preferences. Google's message collects advertising consent and supplies its revocation link on approved sites. [Create a European regulations message](https://support.google.com/adsense/answer/10960768) · [Consent revocation](https://support.google.com/adsense/answer/10959060)
-
-GitHub Pages serves these static files without applying `_headers`. The included `_headers` preserves the site's existing protections on hosts that recognize it and allows the known AdSense and consent endpoints. If an enforcing CSP is added through another host or proxy for live ad serving, use Google's per-response nonce and `strict-dynamic` configuration. [Google AdSense CSP guidance](https://support.google.com/adsense/answer/16283098)
+- Keep the existing `uyarcha.tech` site entry during the pending review. The homepage has the matching verification meta tag, public pages have the official async script, and `/ads.txt` has the matching seller record. The build emits zero manual ad slots or advertisement placeholders. Leave Auto ads off in the AdSense account during review. [Google site verification](https://support.google.com/adsense/answer/7584263) · [AdSense site status](https://support.google.com/adsense/answer/12131223)
+- If AdSense still shows **Not found** after the live endpoint passes, select **Sites → uyarcha.tech → Check for updates**. [Google ads.txt guide](https://support.google.com/adsense/answer/12171612?hl=en)
+- Before enabling ads, configure and publish Google’s certified consent message for applicable regions under **Privacy & messaging**. Use `https://uyarcha.tech/privacy-policy/` as the policy URL. The site’s own preferences apply to site features. Google’s consent message handles advertising choices. [Google privacy and messaging](https://support.google.com/adsense/answer/10960768)
+- Pages applies the static security policies in `public/_headers`. Public pages enforce frame, base URL, and plugin protections with broad compatibility for Google’s scripts and consent services. Admin also restricts executable scripts to the site origin. If you add script controls for public AdSense pages later, use Google’s per-response nonce guidance. [Google AdSense CSP guidance](https://support.google.com/adsense/answer/16283098)
 
 ---
 

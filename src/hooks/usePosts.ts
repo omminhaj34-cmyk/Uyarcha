@@ -1,17 +1,16 @@
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { getPublishedPosts, getFeaturedPosts, getTrendingPosts, getPostBySlug, getRelatedPosts } from "@/queries/posts";
+import { getPublishedPosts, getFeaturedPosts, getTrendingPosts, getPostBySlug, getRelatedPosts, type PostCursor } from "@/queries/posts";
 import { featuredPostsKey, postKey, publishedPostsKey, relatedPostsKey } from "@/queries/postKeys";
 
 export const usePublishedPosts = (categoryFilter?: string | null, tagFilter?: string | null, debouncedSearch?: string | null) => {
   return useInfiniteQuery({
     queryKey: publishedPostsKey(categoryFilter || null, tagFilter || null, debouncedSearch || null),
-    queryFn: ({ pageParam = null }: { pageParam: string | null | any }) => getPublishedPosts(pageParam, 10, categoryFilter, tagFilter, debouncedSearch),
-    initialPageParam: null,
-    getNextPageParam: (lastPage) => {
-      // Return the publish_date of the last item to use as cursor. If less than limit returned, no more pages.
-      return ((lastPage as any[])?.length === 10) 
-        ? lastPage[lastPage.length - 1].publish_date 
-        : undefined;
+    queryFn: ({ pageParam }) => getPublishedPosts(pageParam, 10, categoryFilter, tagFilter, debouncedSearch),
+    initialPageParam: null as PostCursor | null,
+    getNextPageParam: (lastPage): PostCursor | undefined => {
+      if (lastPage.length < 10) return;
+      const { id, publish_date } = lastPage[lastPage.length - 1];
+      return { id, publish_date };
     },
     staleTime: 1000 * 60 * 5, // 5 min
     gcTime: 1000 * 60 * 15, // 15 min memory cache optimization

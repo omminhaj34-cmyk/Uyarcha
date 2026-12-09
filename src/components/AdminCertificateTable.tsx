@@ -484,7 +484,7 @@ const AdminCertificateTable = ({ isLoggedIn }: { isLoggedIn: boolean }) => {
                       setFormData((prev) => ({
                         ...prev,
                         pricing_type: newType,
-                        price: newType === "paid" ? prev.price ?? "" : null,
+                        price: newType === "paid" ? prev.price ?? null : null,
                       }));
                     }}
                     className="w-full bg-secondary/40 border border-border rounded-xl px-4 py-2.5 text-sm font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-accent"
@@ -508,7 +508,7 @@ const AdminCertificateTable = ({ isLoggedIn }: { isLoggedIn: boolean }) => {
                       </span>
                       <input
                         type="number"
-                        min="1"
+                        min="0"
                         step="any"
                         placeholder="e.g. 999"
                         value={formData.price ?? ""}

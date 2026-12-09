@@ -59,14 +59,14 @@ export const CookieConsent = () => {
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/60">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60">
           <Link
             to="/privacy-policy"
             className="text-[11px] font-medium text-muted-foreground hover:text-accent underline transition-colors"
           >
             Privacy Policy
           </Link>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={handleDecline}

@@ -4,13 +4,15 @@ import type { Job } from "@/types/job";
 /**
  * Fetch published jobs for public /jobs page
  */
-export async function getPublishedJobs(): Promise<Job[]> {
+export async function getPublishedJobs({ signal, strict = false }: { signal?: AbortSignal; strict?: boolean } = {}): Promise<Job[]> {
   try {
-    const { data, error } = await supabase
+    const query = supabase
       .from("jobs")
       .select("*")
       .eq("status", "published")
       .order("published_at", { ascending: false, nullsFirst: false });
+    if (signal) query.abortSignal(signal);
+    const { data, error } = await query;
 
     if (error) {
       // If table doesn't exist yet, return empty list without crashing
@@ -23,6 +25,7 @@ export async function getPublishedJobs(): Promise<Job[]> {
 
     return (data as Job[]) || [];
   } catch (err: any) {
+    if (strict) throw new Error(err.message);
     console.error("Error fetching published jobs:", err);
     return [];
   }

@@ -1,13 +1,16 @@
 import { supabase } from "@/lib/supabase";
 import type { Article } from "@/types/post";
 import { safeQuery } from "@/lib/db";
+import { preferredArticleSlugs } from "@/lib/seo";
 
 // Remove content and heavy seo fields to speed up UI
-const CARD_PROJECTION = "id, title, slug, excerpt, category, publish_date, image, views, status, featured, created_at";
-export const ARTICLE_PROJECTION = `${CARD_PROJECTION}, content, seo_description, seo_title, seo_keywords, tags`;
+const CARD_PROJECTION = "id, title, slug, excerpt, category, publish_date, image, views, status, featured, created_at, tags";
+export const ARTICLE_PROJECTION = `${CARD_PROJECTION}, content, seo_description, seo_title, seo_keywords`;
+
+export type PostCursor = Pick<Article, "publish_date" | "id">;
 
 export async function getPublishedPosts(
-  cursor?: string | null, 
+  cursor?: PostCursor | null,
   limit: number = 10, 
   categoryFilter?: string | null, 
   tagFilter?: string | null, 
@@ -18,28 +21,33 @@ export async function getPublishedPosts(
     .from("posts")
     .select(CARD_PROJECTION)
     .eq("status", "published")
+    .or("deleted.is.null,deleted.is.false")
+    .lte("publish_date", now)
+    .order("publish_date", { ascending: false })
+    .order("id")
+    .limit(limit);
+
   if (cursor) {
-    query = query.lt("publish_date", cursor);
-  } else {
-    query = query.lte("publish_date", now);
+    const date = cursor.publish_date instanceof Date ? cursor.publish_date.toISOString() : cursor.publish_date;
+    query = query.or(`publish_date.lt.${date},and(publish_date.eq.${date},id.gt.${cursor.id})`);
   }
-  
-  query = query.order("publish_date", { ascending: false }).limit(limit);
 
   if (categoryFilter) {
     query = query.eq("category", categoryFilter);
   }
 
   if (search) {
-    query = query.or(`title.ilike.%${search}%,excerpt.ilike.%${search}%`);
+    const pattern = JSON.stringify(`%${search}%`);
+    query = query.or(`title.ilike.${pattern},excerpt.ilike.${pattern},category.ilike.${pattern}`);
   }
 
-  // Tags filter is harder in Supabase if not a pure json/array field indexed properly, simplified for now
-  
-  // Range removed in favor of purely limit-based cursor pagination
+  if (tagFilter) {
+    query = query.filter("tags", "cs", `{${JSON.stringify(tagFilter)}}`);
+  }
 
-  const { success, data } = await safeQuery<Article[]>(query);
-  return success ? (data || []) : [];
+  const { data, error } = await query.returns<Article[]>();
+  if (error) throw new Error(error.message);
+  return data;
 }
 
 export async function getFeaturedPosts() {
@@ -83,7 +91,20 @@ export async function getPostBySlug(slug: string) {
     .maybeSingle<Article>();
 
   if (error) throw new Error(error.message);
-  return data;
+  const preferredSlug = preferredArticleSlugs[slug];
+  if (!data || !preferredSlug) return data;
+
+  const { data: preferred } = await supabase
+    .from("posts")
+    .select("slug")
+    .eq("slug", preferredSlug)
+    .eq("title", data.title)
+    .eq("status", "published")
+    .or("deleted.is.null,deleted.is.false")
+    .lte("publish_date", now)
+    .maybeSingle();
+
+  return preferred ? { ...data, canonicalSlug: preferred.slug } : data;
 }
 
 export async function getRelatedPosts(category: string, currentId: string, limit: number = 3) {

@@ -40,6 +40,8 @@ seo_keywords?:string
 
 tags?:string[]
 
+canonicalSlug?:string
+
 deleted?:boolean
 
 }

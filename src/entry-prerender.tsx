@@ -8,6 +8,7 @@ import SiteRoutes, { loadPage } from "./SiteRoutes";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import Seo from "./components/Seo";
 import { configurePrerenderSanitizer } from "./lib/sanitize";
+import { preferredArticleSlugs } from "./lib/seo";
 import { isInvalid, supabase } from "./lib/supabase";
 import { getCertificates } from "./queries/getCertificates";
 import { getPublishedJobs } from "./queries/jobs";
@@ -47,16 +48,24 @@ export async function loadPublishedPosts() {
       .returns<Article[]>();
     if (error) throw new Error(`Could not load published articles: ${error.message}`);
     posts.push(...data);
-    if (data.length < batchSize) return posts;
+    if (data.length < batchSize) break;
   }
+
+  const postsBySlug = new Map(posts.map((post) => [post.slug, post]));
+  return posts.map((post) => {
+    const preferredSlug = preferredArticleSlugs[post.slug];
+    const preferred = preferredSlug ? postsBySlug.get(preferredSlug) : undefined;
+    return preferred?.title === post.title ? { ...post, canonicalSlug: preferred.slug } : post;
+  });
 }
 
 export async function createPageRenderer(posts: Article[]) {
   const dom = new JSDOM();
   configurePrerenderSanitizer(dom.window);
 
-  const [certificates, jobs] = await Promise.all([getCertificates(), getPublishedJobs()]);
-  const cards = posts.map(({ content, seo_description, seo_title, seo_keywords, tags, ...card }) => card);
+  const options = { signal: AbortSignal.timeout(15_000), strict: true };
+  const [certificates, jobs] = await Promise.all([getCertificates(options), getPublishedJobs(options)]);
+  const cards = posts.map(({ content, seo_description, seo_title, seo_keywords, canonicalSlug, ...card }) => card);
   const trending = [...cards].sort((first, second) => (second.views || 0) - (first.views || 0));
 
   return async (pathname: string, post?: Article) => {

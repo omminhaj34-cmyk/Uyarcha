@@ -66,10 +66,11 @@ async function prerender() {
   const posts = await loadPublishedPosts();
   const staticPaths = Object.keys(publicPages);
   const articles = posts.map((post) => ({ pathname: postPath(post), post }));
-  const sitemapUrls = [...staticPaths, ...articles.map(({ pathname }) => pathname)];
-  if (new Set(sitemapUrls.map((url) => url.toLowerCase())).size !== sitemapUrls.length) {
+  const pagePaths = [...staticPaths, ...articles.map(({ pathname }) => pathname)];
+  if (new Set(pagePaths.map((url) => url.toLowerCase())).size !== pagePaths.length) {
     throw new Error("Multiple published pages resolve to the same output path.");
   }
+  const sitemapUrls = [...staticPaths, ...articles.filter(({ post }) => !post.canonicalSlug).map(({ pathname }) => pathname)];
 
   if (process.argv.includes("--sitemap-only")) {
     writeSitemap(sitemapUrls);
@@ -109,9 +110,7 @@ async function prerender() {
   }
 
   writeSitemap(sitemapUrls);
-  fs.copyFileSync("CNAME", path.join(dist, "CNAME"));
-  fs.writeFileSync(path.join(dist, ".nojekyll"), "");
-  console.log("Prerendered " + sitemapUrls.length + " canonical URLs, including " + articles.length + " articles.");
+  console.log(`Prerendered ${pagePaths.length} public routes with ${articles.length} articles and ${sitemapUrls.length} canonical sitemap URLs.`);
 }
 
 prerender().catch((error: unknown) => {
