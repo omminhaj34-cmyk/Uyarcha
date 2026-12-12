@@ -1,0 +1,10 @@
+project_id = "uyarcha"
+
+[functions.cms-media]
+verify_jwt = false
+
+[functions.cms-analytics]
+verify_jwt = false
+
+[functions.send-contact-email]
+verify_jwt = true

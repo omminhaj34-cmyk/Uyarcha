@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getAllAdminPosts } from "@/queries/adminPosts";
 import { publishPost, updateExistingPost, deletePost } from "@/mutations/posts";
 import { isOnline } from "@/lib/config";
+import { refreshCmsOverview } from "@/lib/cmsQueryKeys";
 import { toast } from "sonner";
 import type { Article } from "@/types/post";
 
@@ -21,6 +22,7 @@ export const useDeletePost = () => {
     return useMutation<void, Error, string>({
         mutationFn: deletePost,
         onSuccess: () => {
+            refreshCmsOverview(queryClient);
             queryClient.invalidateQueries({ queryKey: ['admin-posts'] });
             queryClient.invalidateQueries({ queryKey: ['published-posts'] });
             queryClient.invalidateQueries({ queryKey: ['published-posts-infinite'] });
@@ -50,6 +52,7 @@ export const useSavePost = (editingPost: Partial<Article> | null, closeModal: ()
             return result;
         },
         onSuccess: () => {
+            refreshCmsOverview(queryClient);
             // Invalidate all post-related queries so dashboard metrics & tables update immediately
             queryClient.invalidateQueries({ queryKey: ['admin-posts'] });
             queryClient.invalidateQueries({ queryKey: ['published-posts'] });

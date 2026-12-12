@@ -1,16 +1,17 @@
 import { supabase } from "@/lib/supabase";
 import { uploadImage } from "@/lib/publishService";
 import type { Job, JobInput, JobStatus } from "@/types/job";
+import type { TablesInsert, TablesUpdate } from "@/types/database.generated";
 
 export async function createJob(jobData: JobInput, imageFile?: File | null): Promise<Job> {
   let imageUrl = jobData.image_url || null;
 
   if (imageFile) {
-    imageUrl = await uploadImage(imageFile);
+    imageUrl = await uploadImage(imageFile, "company-logos");
   }
 
   const nowIso = new Date().toISOString();
-  const insertPayload = {
+  const insertPayload: TablesInsert<"jobs"> = {
     title: jobData.title.trim(),
     company_name: jobData.company_name.trim(),
     role: jobData.role.trim(),
@@ -48,11 +49,11 @@ export async function updateJob(
   let imageUrl = jobData.image_url;
 
   if (imageFile) {
-    imageUrl = await uploadImage(imageFile);
+    imageUrl = await uploadImage(imageFile, "company-logos");
   }
 
   const nowIso = new Date().toISOString();
-  const updatePayload: Record<string, any> = {
+  const updatePayload: TablesUpdate<"jobs"> = {
     updated_at: nowIso,
   };
 
@@ -89,7 +90,7 @@ export async function updateJob(
 }
 
 export async function deleteJob(id: string): Promise<void> {
-  const { error } = await supabase.from("jobs").delete().eq("id", id);
+  const { error } = await supabase.from("jobs").delete().eq("id", id).select("id").single();
   if (error) {
     console.error("Delete job failed:", error);
     throw new Error(`Failed to delete job: ${error.message}`);
@@ -98,7 +99,7 @@ export async function deleteJob(id: string): Promise<void> {
 
 export async function toggleJobStatus(id: string, newStatus: JobStatus): Promise<Job> {
   const nowIso = new Date().toISOString();
-  const updatePayload: Record<string, any> = {
+  const updatePayload: TablesUpdate<"jobs"> = {
     status: newStatus,
     updated_at: nowIso,
   };

@@ -4,12 +4,17 @@ export const REOPEN_CONSENT_EVENT = "uyarcha_reopen_consent";
 
 export function getCookieConsent(): "accepted" | "declined" | null {
   if (typeof window === "undefined") return null;
-  return localStorage.getItem(CONSENT_STORAGE_KEY) as "accepted" | "declined" | null;
+  try {
+    const value = localStorage.getItem(CONSENT_STORAGE_KEY);
+    return value === "accepted" || value === "declined" ? value : null;
+  } catch {
+    return null;
+  }
 }
 
 export function setCookieConsent(status: "accepted" | "declined") {
   if (typeof window === "undefined") return;
-  localStorage.setItem(CONSENT_STORAGE_KEY, status);
+  try { localStorage.setItem(CONSENT_STORAGE_KEY, status); } catch { /* Storage may be unavailable. */ }
   window.dispatchEvent(new CustomEvent(CONSENT_EVENT, { detail: status }));
 }
 

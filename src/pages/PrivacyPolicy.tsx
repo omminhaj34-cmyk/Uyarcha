@@ -121,7 +121,7 @@ const PrivacyPolicy = () => {
               </div>
             </div>
             <p className="text-xs text-muted-foreground italic mt-4">
-              Transparency note: Uyarcha does not install proprietary invasive user tracking scripts, third-party social media tracking pixels, or standalone analytics platforms (such as Google Analytics). We do not falsely claim that technical request data is completely anonymous, as IP addresses may constitute personal data under applicable privacy laws.
+              If you allow optional analytics, Uyarcha sends page views and events such as note downloads and job application clicks to Google Analytics 4. Uyarcha also records study-resource and career interactions to display usage counts. The system uses a daily hash of connection information to reduce repeat counts and stores no raw IP address in those interaction records.
             </p>
           </div>
 

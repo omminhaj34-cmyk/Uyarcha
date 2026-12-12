@@ -11,15 +11,20 @@
   <!-- Google Analytics GA4 -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-J9BMRHP6EJ"></script>
 
-<script>
+<script data-uyarcha-analytics>
   window.dataLayer = window.dataLayer || [];
 
   function gtag() {
     dataLayer.push(arguments);
   }
 
+  gtag('consent', 'default', { analytics_storage: 'denied' });
+  gtag('set', {
+    page_location: window.location.origin + window.location.pathname,
+    page_referrer: document.referrer.split(/[?#]/)[0]
+  });
   gtag('js', new Date());
-  gtag('config', 'G-J9BMRHP6EJ');
+  gtag('config', 'G-J9BMRHP6EJ', { send_page_view: false });
 </script>
 </head>
 

@@ -12,10 +12,12 @@ interface SeoProps {
     author?: string;
     language: string;
   };
+  breadcrumbs?: Array<{ label: string; path: string }>;
+  resource?: { datePublished: string; subject: string; category: string; author?: string };
   noIndex?: boolean;
 }
 
-export default function Seo({ title, description, path, image, article, noIndex }: SeoProps) {
+export default function Seo({ title, description, path, image, article, breadcrumbs, resource, noIndex }: SeoProps) {
   const canonical = path ? new URL(path, SITE_URL).href : undefined;
   const socialImage = image || `${SITE_URL}/favicon.jpeg`;
   const structuredData = article && canonical ? {
@@ -29,6 +31,28 @@ export default function Seo({ title, description, path, image, article, noIndex 
     image,
     author: article.author ? { "@type": "Person", name: article.author } : undefined,
     publisher: { "@type": "Organization", name: "Uyarcha", url: SITE_URL },
+  } : undefined;
+  const breadcrumbData = breadcrumbs?.length > 1 ? {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: breadcrumbs.map(({ label, path }, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: label,
+      item: new URL(path, SITE_URL).href,
+    })),
+  } : undefined;
+  const resourceData = resource && canonical ? {
+    "@context": "https://schema.org",
+    "@type": "LearningResource",
+    name: title,
+    description,
+    url: canonical,
+    datePublished: resource.datePublished,
+    about: resource.subject,
+    learningResourceType: resource.category,
+    isAccessibleForFree: true,
+    author: resource.author ? { "@type": "Person", name: resource.author } : undefined,
   } : undefined;
 
   return (
@@ -49,6 +73,8 @@ export default function Seo({ title, description, path, image, article, noIndex 
       {description && <meta name="twitter:description" content={description} />}
       {canonical && <meta name="twitter:image" content={socialImage} />}
       {structuredData && <script type="application/ld+json">{serializeJson(structuredData)}</script>}
+      {breadcrumbData && <script type="application/ld+json">{serializeJson(breadcrumbData)}</script>}
+      {resourceData && <script type="application/ld+json">{serializeJson(resourceData)}</script>}
     </Helmet>
   );
 }

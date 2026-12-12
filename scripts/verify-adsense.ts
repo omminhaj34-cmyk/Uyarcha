@@ -2,22 +2,25 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { JSDOM } from "jsdom";
-import { preferredArticleSlugs, publicPages as staticPages, SITE_URL } from "../src/lib/seo";
+import { pageAllowsAdSense, preferredArticleSlugs, publicPages as staticPages, SITE_URL } from "../src/lib/seo";
 
 const dist = path.resolve("dist");
 const publisherId = "pub-8996208740213790";
 const clientId = "ca-" + publisherId;
 const scriptSrc = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=" + clientId;
-const excluded = new Set(["admin/index.html", "404.html"]);
+const excluded = new Set(["admin/index.html", "admin/login/index.html", "404.html"]);
+const searchPage = "search/index.html";
 const htmlFiles = readdirSync(dist, { recursive: true }).filter((file) => file.endsWith(".html"));
 const pages = new Set(htmlFiles.map((file) => file.split(path.sep).join("/")));
 const sellerRecord = "google.com, " + publisherId + ", DIRECT, f08c47fec0942fa0";
+const { ads_enabled: adsEnabled, notes_index_enabled: notesIndexEnabled } = JSON.parse(readFileSync(path.join(dist, "_build-settings.json"), "utf8"));
 
 assert.equal(readFileSync(path.join(dist, "ads.txt"), "utf8").trimEnd(), sellerRecord);
 assert.equal(readFileSync(path.join(dist, "robots.txt"), "utf8").replace(/\r\n/g, "\n").trimEnd(),
   `User-agent: *\nAllow: /\n\nSitemap: ${SITE_URL}/sitemap.xml`);
 assert.ok(pages.has("index.html"), "The homepage must be in the production output");
 assert.ok(pages.has("internships/index.html"), "The public internship alias must be in the production output");
+assert.ok(pages.has(searchPage), "Direct search URLs must have a production page");
 for (const file of excluded) {
   assert.ok(pages.has(file), file + " must be in the production output");
 }
@@ -33,12 +36,13 @@ try {
     assert.equal(url.origin, SITE_URL);
     assert.ok(url.pathname.endsWith("/") && !url.search && !url.hash, "Non-canonical sitemap URL: " + url.href);
     const file = decodeURIComponent(url.pathname.slice(1)) + "index.html";
-    assert.ok(pages.has(file) && !excluded.has(file) && file !== "internships/index.html",
+    assert.ok(pages.has(file) && !excluded.has(file) && ![searchPage, "internships/index.html"].includes(file),
       "Sitemap URL must resolve to canonical public HTML: " + url.href);
     assert.ok(!canonicalUrls.has(file), "Duplicate sitemap URL: " + url.href);
     canonicalUrls.set(file, url.href);
   }
   for (const pathname of Object.keys(staticPages)) {
+    if (pathname === "/notes/" && !notesIndexEnabled) continue;
     assert.ok(canonicalUrls.has(pathname.slice(1) + "index.html"), "Missing page from sitemap: " + pathname);
   }
 } finally {
@@ -54,10 +58,19 @@ for (const file of pages) {
     assert.equal(document.querySelectorAll("ins.adsbygoogle, [data-ad-slot]").length, 0, file + " renders an ad slot");
     if (excluded.has(file)) {
       assert.equal(loaders.length, 0, file + " must skip AdSense");
+      assert.equal(document.querySelectorAll('script[src*="googletagmanager.com"], script[data-uyarcha-analytics]').length, 0);
       assert.match(document.querySelector('meta[name="robots"]')?.getAttribute("content") || "", /\bnoindex\b/);
       continue;
     }
     let canonical = file === "internships/index.html" ? SITE_URL + "/internship/" : canonicalUrls.get(file);
+    if (file === searchPage) {
+      canonical = SITE_URL + "/search/";
+      assert.match(document.querySelector('meta[name="robots"]')?.getAttribute("content") || "", /\bnoindex\b/);
+    }
+    if (file === "notes/index.html" && !notesIndexEnabled) {
+      canonical = SITE_URL + "/notes/";
+      assert.match(document.querySelector('meta[name="robots"]')?.getAttribute("content") || "", /\bnoindex\b/);
+    }
     if (file.startsWith("article/") && !canonical) {
       const slug = file.slice("article/".length, -"/index.html".length);
       const preferredSlug = preferredArticleSlugs[slug];
@@ -79,12 +92,15 @@ for (const file of pages) {
       assert.equal(structuredData["@type"], "BlogPosting", file);
       assert.equal(structuredData.mainEntityOfPage, canonical, file);
     }
-    assert.equal(loaders.length, 1, file + " must contain one AdSense script");
-    const [loader] = loaders;
-    assert.equal(loader.parentElement, document.head, file + " must load AdSense in its initial head");
-    assert.equal(loader.getAttribute("src"), scriptSrc, file);
-    assert.ok(loader.hasAttribute("async"), file);
-    assert.equal(loader.getAttribute("crossorigin"), "anonymous", file);
+    const showAds = adsEnabled && pageAllowsAdSense(new URL(canonical).pathname);
+    assert.equal(loaders.length, showAds ? 1 : 0, file + " must match the AdSense loader setting");
+    if (showAds) {
+      const [loader] = loaders;
+      assert.equal(loader.parentElement, document.head, file + " must load AdSense in its initial head");
+      assert.equal(loader.getAttribute("src"), scriptSrc, file);
+      assert.ok(loader.hasAttribute("async"), file);
+      assert.equal(loader.getAttribute("crossorigin"), "anonymous", file);
+    }
     if (file === "index.html") {
       assert.equal(document.querySelector('meta[name="google-adsense-account"]')?.getAttribute("content"), clientId);
     }

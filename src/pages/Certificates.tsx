@@ -1,7 +1,9 @@
 import { useState, useMemo } from "react";
+import { useLocation } from "react-router-dom";
 import Layout from "@/components/Layout";
 import CertificateCard from "@/components/CertificateCard";
 import { useCertificates } from "@/hooks/useCertificates";
+import { useSearchResultAnchor } from "@/hooks/useSearchResultAnchor";
 import { Loader2, Award, Sparkles } from "lucide-react";
 import ErrorFallback from "@/components/ErrorFallback";
 import type { Certificate } from "@/types/certificate";
@@ -9,7 +11,9 @@ import type { Certificate } from "@/types/certificate";
 type CertificateFilter = "all" | "free" | "paid";
 
 const Certificates = () => {
-  const { data: certificates = [], isLoading, error, refetch } = useCertificates();
+  const { hash } = useLocation();
+  const directResult = hash.startsWith("#certificate-");
+  const { data: certificates = [], isLoading, error, refetch } = useCertificates(directResult);
   const [filter, setFilter] = useState<CertificateFilter>("all");
 
   const filteredCertificates = useMemo(() => {
@@ -19,6 +23,7 @@ const Certificates = () => {
       return type === filter;
     });
   }, [certificates, filter]);
+  useSearchResultAnchor(directResult ? hash : "", filteredCertificates.some((item) => hash === `#certificate-${item.id}`));
 
   const counts = useMemo(() => {
     return {
@@ -115,6 +120,7 @@ const Certificates = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
             {filteredCertificates.map((cert: Certificate) => (
               <CertificateCard
+                id={cert.id}
                 key={cert.id}
                 title={cert.title}
                 issuer={cert.issuer || "Unknown"}

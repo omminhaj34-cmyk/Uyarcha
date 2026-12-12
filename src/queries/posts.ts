@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
-import type { Article } from "@/types/post";
+import type { PostgrestSingleResponse } from "@supabase/supabase-js";
+import { PUBLIC_POST_STATUSES, type Article } from "@/types/post";
 import { safeQuery } from "@/lib/db";
 import { preferredArticleSlugs } from "@/lib/seo";
 
@@ -7,7 +8,18 @@ import { preferredArticleSlugs } from "@/lib/seo";
 const CARD_PROJECTION = "id, title, slug, excerpt, category, publish_date, image, views, status, featured, created_at, tags";
 export const ARTICLE_PROJECTION = `${CARD_PROJECTION}, content, seo_description, seo_title, seo_keywords`;
 
+export async function withArticleByline<T>(request: (columns: string) => PromiseLike<PostgrestSingleResponse<T>>) {
+  const result = await request(`${ARTICLE_PROJECTION}, author`);
+  return result.error?.code === "42703" && /\bauthor\b/.test(result.error.message) ? request(ARTICLE_PROJECTION) : result;
+}
+
 export type PostCursor = Pick<Article, "publish_date" | "id">;
+
+export function getNextPostCursor(lastPage: Article[]): PostCursor | undefined {
+  if (lastPage.length < 10) return;
+  const { id, publish_date } = lastPage[lastPage.length - 1];
+  return { id, publish_date };
+}
 
 export async function getPublishedPosts(
   cursor?: PostCursor | null,
@@ -20,7 +32,7 @@ export async function getPublishedPosts(
   let query = supabase
     .from("posts")
     .select(CARD_PROJECTION)
-    .eq("status", "published")
+    .in("status", PUBLIC_POST_STATUSES)
     .or("deleted.is.null,deleted.is.false")
     .lte("publish_date", now)
     .order("publish_date", { ascending: false })
@@ -55,7 +67,8 @@ export async function getFeaturedPosts() {
   const query = supabase
     .from("posts")
     .select(CARD_PROJECTION)
-    .eq("status", "published")
+    .in("status", PUBLIC_POST_STATUSES)
+    .or("deleted.is.null,deleted.is.false")
     .eq("featured", true)
     .lte("publish_date", now)
     .order("publish_date", { ascending: false })
@@ -70,7 +83,8 @@ export async function getTrendingPosts(limit: number = 5) {
   const query = supabase
     .from("posts")
     .select(CARD_PROJECTION)
-    .eq("status", "published")
+    .in("status", PUBLIC_POST_STATUSES)
+    .or("deleted.is.null,deleted.is.false")
     .lte("publish_date", now)
     .order("views", { ascending: false })
     .limit(limit);
@@ -81,14 +95,14 @@ export async function getTrendingPosts(limit: number = 5) {
 
 export async function getPostBySlug(slug: string) {
   const now = new Date().toISOString();
-  const { data, error } = await supabase
+  const { data, error } = await withArticleByline((columns) => supabase
     .from("posts")
-    .select(ARTICLE_PROJECTION)
+    .select(columns)
     .eq("slug", slug)
-    .eq("status", "published")
+    .in("status", PUBLIC_POST_STATUSES)
     .or("deleted.is.null,deleted.is.false")
     .lte("publish_date", now)
-    .maybeSingle<Article>();
+    .maybeSingle<Article>());
 
   if (error) throw new Error(error.message);
   const preferredSlug = preferredArticleSlugs[slug];
@@ -99,7 +113,7 @@ export async function getPostBySlug(slug: string) {
     .select("slug")
     .eq("slug", preferredSlug)
     .eq("title", data.title)
-    .eq("status", "published")
+    .in("status", PUBLIC_POST_STATUSES)
     .or("deleted.is.null,deleted.is.false")
     .lte("publish_date", now)
     .maybeSingle();
@@ -112,7 +126,8 @@ export async function getRelatedPosts(category: string, currentId: string, limit
   const query = supabase
     .from("posts")
     .select(CARD_PROJECTION)
-    .eq("status", "published")
+    .in("status", PUBLIC_POST_STATUSES)
+    .or("deleted.is.null,deleted.is.false")
     .eq("category", category)
     .lte("publish_date", now)
     .neq("id", currentId)

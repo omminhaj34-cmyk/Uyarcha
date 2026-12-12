@@ -54,7 +54,7 @@ export const CookieConsent = () => {
           <div className="space-y-1">
             <h3 className="text-sm font-bold tracking-tight text-foreground">Cookie & Privacy Preferences</h3>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Uyarcha uses essential storage for site operation and security. These choices apply to Uyarcha's site features. Google's consent message manages advertising choices where available.
+              Uyarcha uses essential storage for site operation. Optional analytics helps us understand how visitors use the site. Google's consent message manages advertising choices where available.
             </p>
           </div>
         </div>

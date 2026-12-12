@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import type { Certificate } from "@/types/certificate";
+import type { TablesInsert } from "@/types/database.generated";
 import { uploadImage } from "@/lib/publishService";
 import { isValidPrice, DEFAULT_CURRENCY } from "@/lib/currency";
 
@@ -28,11 +29,11 @@ export async function saveCertificate(data: Partial<Certificate>, imageFile?: Fi
     // 2. Image upload if new file provided
     let imageUrl = data.image || "";
     if (imageFile) {
-      imageUrl = await uploadImage(imageFile);
+      imageUrl = await uploadImage(imageFile, "certificate-images");
     }
 
     // 3. Prepare payload
-    const payload: any = {
+    const payload: TablesInsert<"certificates"> = {
       title: data.title.trim(),
       issuer: data.issuer.trim(),
       description: data.description || "",
@@ -92,7 +93,7 @@ export async function saveCertificate(data: Partial<Certificate>, imageFile?: Fi
 
 export async function deleteCertificate(id: string) {
   try {
-    const { error } = await supabase.from("certificates").delete().eq("id", id);
+    const { error } = await supabase.from("certificates").delete().eq("id", id).select("id").single();
     if (error) throw error;
   } catch (err: any) {
     console.error("Delete error:", err);

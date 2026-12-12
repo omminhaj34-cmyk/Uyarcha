@@ -7,7 +7,9 @@ export async function deletePost(id: string) {
       const { error } = await supabase
         .from("posts")
         .delete()
-        .eq("id", id);
+        .eq("id", id)
+        .select("id")
+        .single();
         
       if (error) {
         console.error("Supabase delete failed:", error);

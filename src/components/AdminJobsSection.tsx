@@ -3,16 +3,23 @@ import { PlusCircle, Edit, Trash2, Briefcase, Eye, EyeOff, Building2, MapPin, Se
 import { useAdminJobs, useSaveJob, useDeleteJob, useToggleJobStatus } from "@/hooks/useJobs";
 import JobFormModal from "@/components/JobFormModal";
 import type { Job, JobInput } from "@/types/job";
+import { useSearchParams } from "react-router-dom";
+import { useCmsAccess } from "@/lib/cmsAccess";
 
-const AdminJobsSection = () => {
-  const { data: jobs = [], isLoading, isError } = useAdminJobs(true);
-  const [isModalOpen, setIsModalOpen] = useState(false);
+const AdminJobsSection = ({ kind = "jobs" }: { kind?: "jobs" | "internships" }) => {
+  const { role } = useCmsAccess();
+  const [params, setParams] = useSearchParams();
+  const { data, isLoading, isError } = useAdminJobs(true);
+  const internships = kind === "internships";
+  const jobs = useMemo(() => (data || []).filter((job) => (job.employment_type === "Internship") === internships), [data, internships]);
+  const [isModalOpen, setIsModalOpen] = useState(params.has("new"));
   const [editingJob, setEditingJob] = useState<Job | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "published" | "draft">("all");
 
   const closeModal = () => {
     setIsModalOpen(false);
+    if (params.has("new")) setParams({}, { replace: true });
     setEditingJob(null);
   };
 
@@ -77,11 +84,11 @@ const AdminJobsSection = () => {
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border/50">
         <div>
-          <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
-            Jobs Management
-          </h2>
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+            {internships ? "Internships" : "Jobs"}
+          </h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Manage job openings and publish opportunities for visitors.
+            {internships ? "Manage internship listings and publish openings." : "Manage job openings and publish opportunities for visitors."}
           </p>
         </div>
 
@@ -91,7 +98,7 @@ const AdminJobsSection = () => {
           className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-accent text-white font-bold text-sm hover:opacity-90 shadow-md shadow-accent/25 transition-all shrink-0"
         >
           <PlusCircle size={18} />
-          <span>+ Create Job</span>
+          <span>{internships ? "Create internship" : "Create job"}</span>
         </button>
       </div>
 
@@ -328,6 +335,7 @@ const AdminJobsSection = () => {
                         </button>
 
                         {/* Delete */}
+                        {role === "super_admin" && (
                         <button
                           type="button"
                           onClick={() => handleDelete(job.id)}
@@ -337,6 +345,7 @@ const AdminJobsSection = () => {
                         >
                           <Trash2 size={16} />
                         </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -352,6 +361,7 @@ const AdminJobsSection = () => {
         isOpen={isModalOpen}
         onClose={closeModal}
         job={editingJob}
+        internshipOnly={internships}
         onSave={handleSaveForm}
         isSaving={saveMutation.isPending}
       />

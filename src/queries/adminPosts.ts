@@ -2,13 +2,14 @@ import { supabase } from "@/lib/supabase";
 import type { Article } from "@/types/post";
 import { safeQuery } from "@/lib/db";
 
-const ADMIN_LIST_PROJECTION = "id, title, slug, image, category, status, views, publish_date, created_at";
+const ADMIN_LIST_PROJECTION = "id, title, slug, image, category, status, featured, views, publish_date, created_at";
 
 export async function getAllAdminPosts(): Promise<Partial<Article>[]> {
   const query = supabase
     .from("posts")
     .select(ADMIN_LIST_PROJECTION)
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .returns<Partial<Article>[]>();
 
   const { data, error } = await query;
   if (error) {
@@ -21,7 +22,7 @@ export async function getAllAdminPosts(): Promise<Partial<Article>[]> {
 export async function getPostContentForAdmin(id: string) {
     const query = supabase
       .from("posts")
-      .select("content, excerpt, seo_title, seo_description, seo_keywords, tags")
+      .select("content, excerpt, author, seo_title, seo_description, seo_keywords, tags")
       .eq("id", id)
       .maybeSingle();
     

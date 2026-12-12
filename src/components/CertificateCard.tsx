@@ -3,8 +3,10 @@ import { getImageUrl } from "@/lib/supabase";
 import { ArrowRight, ExternalLink, ShieldAlert, Award } from "lucide-react";
 import type { CertificatePricingType } from "@/types/certificate";
 import { formatPrice, DEFAULT_CURRENCY } from "@/lib/currency";
+import { trackPortalEvent } from "@/lib/portalAnalytics";
 
 interface CertificateCardProps {
+  id?: string;
   title: string;
   issuer: string;
   date?: string;
@@ -48,6 +50,7 @@ const formatDate = (dateStr?: string) => {
 };
 
 const CertificateCard = ({
+  id,
   title,
   issuer,
   date,
@@ -87,7 +90,7 @@ const CertificateCard = ({
   }, [verify_url]);
 
   return (
-    <div className="bg-card border border-border rounded-2xl p-6 hover:-translate-y-1.5 hover:shadow-xl hover:shadow-accent/5 transition-all duration-300 group flex flex-col justify-between h-full relative overflow-hidden focus-within:ring-2 focus-within:ring-accent">
+    <div id={id ? `certificate-${id}` : undefined} tabIndex={id ? -1 : undefined} className="scroll-mt-24 bg-card border border-border rounded-2xl p-6 hover:-translate-y-1.5 hover:shadow-xl hover:shadow-accent/5 transition-all duration-300 group flex flex-col justify-between h-full relative overflow-hidden focus-within:ring-2 focus-within:ring-accent">
       <div>
         {/* Certificate Image or Fallback */}
         <div className="mb-5 relative aspect-video overflow-hidden rounded-xl bg-muted/50 flex items-center justify-center border border-border/60">
@@ -175,6 +178,7 @@ const CertificateCard = ({
         {isValid && safeUrl ? (
           <a
             href={safeUrl}
+            onClick={() => { if (id) trackPortalEvent("certificate_click", { certificate_id: id }, id); }}
             target="_blank"
             rel="noopener noreferrer"
             aria-label={`View ${title} Certificate`}

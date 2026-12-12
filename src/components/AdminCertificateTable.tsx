@@ -25,7 +25,7 @@ import PageLoader from "@/components/PageLoader";
 import ErrorFallback from "@/components/ErrorFallback";
 import { formatPrice, isValidPrice, DEFAULT_CURRENCY } from "@/lib/currency";
 
-const AdminCertificateTable = ({ isLoggedIn }: { isLoggedIn: boolean }) => {
+const AdminCertificateTable = ({ isLoggedIn, canDelete = true }: { isLoggedIn: boolean; canDelete?: boolean }) => {
   const {
     data: certificates = [],
     isLoading,
@@ -164,7 +164,7 @@ const AdminCertificateTable = ({ isLoggedIn }: { isLoggedIn: boolean }) => {
     });
   }, [certificates, searchQuery, filterType]);
 
-  if (isLoading) return <PageLoader message="Loading certificates..." />;
+  if (isLoading) return <PageLoader message="Loading certificates..." hideNavbar hideFooter />;
   if (isError) return <ErrorFallback message="Failed to load certificates." onRetry={refetch} />;
 
   return (
@@ -390,7 +390,7 @@ const AdminCertificateTable = ({ isLoggedIn }: { isLoggedIn: boolean }) => {
                         >
                           <Edit size={16} />
                         </button>
-                        <button
+                        {canDelete && <button
                           type="button"
                           onClick={() => handleDelete(cert.id)}
                           className="p-2 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors"
@@ -398,7 +398,7 @@ const AdminCertificateTable = ({ isLoggedIn }: { isLoggedIn: boolean }) => {
                           aria-label={`Delete ${cert.title}`}
                         >
                           <Trash2 size={16} />
-                        </button>
+                        </button>}
                       </div>
                     </td>
                   </tr>

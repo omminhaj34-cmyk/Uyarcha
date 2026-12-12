@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import fs from "fs";
@@ -37,6 +37,23 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       react(),
+      {
+        name: "uyarcha-local-html",
+        apply: "serve",
+        transformIndexHtml(html) {
+          return html
+            .replace(/<script\b[^>]*src="https:\/\/(?:pagead2\.googlesyndication\.com|www\.googletagmanager\.com)\/[^"]*"[^>]*>\s*<\/script>/g, "")
+            .replace(/<script data-uyarcha-analytics>[\s\S]*?<\/script>/, "");
+        },
+        configurePreviewServer(server) {
+          server.middlewares.use((request, _, next) => {
+            if (/^\/admin(?:\/|\?|$)/i.test(request.url ?? "") && request.headers.accept?.includes("text/html")) {
+              request.url = "/admin/index.html";
+            }
+            next();
+          });
+        },
+      } satisfies Plugin,
       mode === "development" && componentTagger()
     ].filter(Boolean),
     resolve: {

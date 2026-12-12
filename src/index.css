@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Source+Sans+3:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@400;500;600;700&family=Source+Sans+3:wght@300;400;500;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -70,6 +70,35 @@
     --input: 220 12% 20%;
     --ring: 36 90% 50%;
   }
+
+  .cms-root {
+    --font-display: 'Inter', system-ui, sans-serif;
+    --font-body: 'Inter', system-ui, sans-serif;
+    --primary: 38 92% 50%;
+    --primary-foreground: 221 39% 11%;
+    --ring: 32 90% 39%;
+    color-scheme: light;
+  }
+
+  .cms-root:not(.dark) {
+    --background: 210 40% 98%;
+    --foreground: 221 39% 11%;
+    --muted: 214 32% 95%;
+    --muted-foreground: 215 19% 38%;
+    --border: 214 32% 91%;
+    --input: 214 32% 86%;
+    --destructive: 0 72% 46%;
+  }
+
+  .cms-root.dark {
+    --ring: 38 92% 50%;
+    --muted-foreground: 215 18% 70%;
+    color-scheme: dark;
+  }
+
+  .cms-root.dark .ql-toolbar .ql-stroke { stroke: hsl(var(--foreground)); }
+  .cms-root.dark .ql-toolbar .ql-fill { fill: hsl(var(--foreground)); }
+  .cms-root.dark .ql-toolbar .ql-picker { color: hsl(var(--foreground)); }
 }
 
 @layer base {

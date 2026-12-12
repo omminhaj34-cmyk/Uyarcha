@@ -1,3 +1,5 @@
+export const PUBLIC_POST_STATUSES = ["published", "scheduled"] as const;
+
 export interface Article{
 
 id:string
@@ -25,8 +27,6 @@ featured:boolean
 seo_description?:string
 
 created_at:string|Date
-
-/* UI ONLY */
 
 author?:string
 
