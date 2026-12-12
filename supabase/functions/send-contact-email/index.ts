@@ -1,36 +1,56 @@
+
 // Supabase Edge Function to send emails via Resend with hardened security
 /// <reference path="../deno.d.ts" />
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')
 const TURNSTILE_SECRET_KEY = Deno.env.get('TURNSTILE_SECRET_KEY')
-const CONTACT_RECIPIENT_EMAIL = Deno.env.get('CONTACT_RECIPIENT_EMAIL') || 'uyarchatech@gmail.com'
+const CONTACT_RECIPIENT_EMAIL =
+  Deno.env.get('CONTACT_RECIPIENT_EMAIL') || 'uyarchatech@gmail.com'
 
-// Production allowed origin
-const ALLOWED_ORIGIN = 'https://uyarcha.tech'
+// Allowed origins for Uyarcha
+const ALLOWED_ORIGINS = [
+  'https://uyarcha.tech',
+  'https://www.uyarcha.tech',
+  'https://uyarcha.pages.dev',
+  'https://594c4d9a.uyarcha.pages.dev',
+]
 
+// CORS configuration
 function getCorsHeaders(req: Request) {
   const origin = req.headers.get('origin') || ''
-  // Allow production domain and localhost in local development
-  const allowOrigin = (origin === ALLOWED_ORIGIN || origin.startsWith('http://localhost:')) 
-    ? origin 
-    : ALLOWED_ORIGIN
+
+  const isAllowed =
+    ALLOWED_ORIGINS.includes(origin) ||
+    origin.startsWith('http://localhost:')
 
   return {
-    'Access-Control-Allow-Origin': allowOrigin,
-    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Origin': isAllowed
+      ? origin
+      : 'https://uyarcha.tech',
+    'Access-Control-Allow-Headers':
+      'authorization, x-client-info, apikey, content-type',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Vary': 'Origin',
   }
 }
 
-// Basic per-IP in-memory rate limiting: max 5 requests per 10 minutes
-const ipRateLimits = new Map<string, { count: number; expiresAt: number }>()
+// Basic per-IP in-memory rate limiting:
+// Maximum 5 requests per 10 minutes
+const ipRateLimits = new Map<
+  string,
+  { count: number; expiresAt: number }
+>()
 
 function checkRateLimit(ip: string): boolean {
   const now = Date.now()
   const record = ipRateLimits.get(ip)
 
   if (!record || record.expiresAt < now) {
-    ipRateLimits.set(ip, { count: 1, expiresAt: now + 10 * 60 * 1000 })
+    ipRateLimits.set(ip, {
+      count: 1,
+      expiresAt: now + 10 * 60 * 1000,
+    })
+
     return true
   }
 
@@ -45,6 +65,7 @@ function checkRateLimit(ip: string): boolean {
 // Clean up expired rate limit entries periodically
 setInterval(() => {
   const now = Date.now()
+
   for (const [ip, record] of ipRateLimits.entries()) {
     if (record.expiresAt < now) {
       ipRateLimits.delete(ip)
@@ -52,6 +73,7 @@ setInterval(() => {
   }
 }, 60 * 1000)
 
+// Escape HTML to prevent HTML injection
 function escapeHtml(str: string): string {
   return str
     .replace(/&/g, '&amp;')
@@ -61,195 +83,465 @@ function escapeHtml(str: string): string {
     .replace(/'/g, '&#039;')
 }
 
+// Main Edge Function
 Deno.serve(async (req: Request) => {
   const corsHeaders = getCorsHeaders(req)
 
-  // Handle CORS Preflight
+  // Handle CORS preflight request
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders })
-  }
-
-  if (req.method !== 'POST') {
-    return new Response(JSON.stringify({ error: 'Method not allowed' }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      status: 405,
+    return new Response('ok', {
+      headers: corsHeaders,
     })
   }
 
+  // Only allow POST requests
+  if (req.method !== 'POST') {
+    return new Response(
+      JSON.stringify({
+        error: 'Method not allowed',
+      }),
+      {
+        headers: {
+          ...corsHeaders,
+          'Content-Type': 'application/json',
+        },
+        status: 405,
+      }
+    )
+  }
+
   try {
-    // 1. Rate Limiting Check
-    const clientIp = req.headers.get('cf-connecting-ip') ||
+    // 1. Rate limiting check
+    const clientIp =
+      req.headers.get('cf-connecting-ip') ||
       req.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
       'unknown'
 
     if (!checkRateLimit(clientIp)) {
       return new Response(
-        JSON.stringify({ error: 'Too many requests. Please wait a few minutes before trying again.' }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 429 }
+        JSON.stringify({
+          error:
+            'Too many requests. Please wait a few minutes before trying again.',
+        }),
+        {
+          headers: {
+            ...corsHeaders,
+            'Content-Type': 'application/json',
+          },
+          status: 429,
+        }
       )
     }
 
+    // Parse contact form data
     const payload = await req.json()
-    const { name, email, subject, message, honeypot, turnstileToken } = payload
 
-    // 2. Honeypot check (hidden bot field: if filled, silently discard)
+    const {
+      name,
+      email,
+      subject,
+      message,
+      honeypot,
+      turnstileToken,
+    } = payload
+
+    // 2. Honeypot spam protection
     if (honeypot && String(honeypot).trim().length > 0) {
       console.warn(`Honeypot triggered from IP: ${clientIp}`)
-      return new Response(JSON.stringify({ success: true }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 200,
-      })
+
+      return new Response(
+        JSON.stringify({ success: true }),
+        {
+          headers: {
+            ...corsHeaders,
+            'Content-Type': 'application/json',
+          },
+          status: 200,
+        }
+      )
     }
 
-    // 3. Cloudflare Turnstile Verification (if secret configured)
+    // 3. Cloudflare Turnstile verification
+    // Enabled only when TURNSTILE_SECRET_KEY is configured
     if (TURNSTILE_SECRET_KEY) {
       if (!turnstileToken) {
         return new Response(
-          JSON.stringify({ error: 'Bot verification token missing' }),
-          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+          JSON.stringify({
+            error: 'Bot verification token missing',
+          }),
+          {
+            headers: {
+              ...corsHeaders,
+              'Content-Type': 'application/json',
+            },
+            status: 400,
+          }
         )
       }
 
-      const turnstileRes = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          secret: TURNSTILE_SECRET_KEY,
-          response: turnstileToken,
-          remoteip: clientIp,
-        }),
-      })
+      const turnstileRes = await fetch(
+        'https://challenges.cloudflare.com/turnstile/v0/siteverify',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type':
+              'application/x-www-form-urlencoded',
+          },
+          body: new URLSearchParams({
+            secret: TURNSTILE_SECRET_KEY,
+            response: turnstileToken,
+            remoteip: clientIp,
+          }),
+        }
+      )
 
       const turnstileData = await turnstileRes.json()
+
       if (!turnstileData.success) {
-        console.error('Turnstile verification failed:', turnstileData)
+        console.error(
+          'Turnstile verification failed:',
+          turnstileData
+        )
+
         return new Response(
-          JSON.stringify({ error: 'Anti-bot verification failed. Please try again.' }),
-          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+          JSON.stringify({
+            error:
+              'Anti-bot verification failed. Please try again.',
+          }),
+          {
+            headers: {
+              ...corsHeaders,
+              'Content-Type': 'application/json',
+            },
+            status: 400,
+          }
         )
       }
     }
 
-    // 4. Input Validations and Length Limits
-    if (!name || typeof name !== 'string' || name.trim().length === 0) {
-      return new Response(JSON.stringify({ error: 'Name is required' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 400,
-      })
+    // 4. Validate name
+    if (
+      !name ||
+      typeof name !== 'string' ||
+      name.trim().length === 0
+    ) {
+      return new Response(
+        JSON.stringify({
+          error: 'Name is required',
+        }),
+        {
+          headers: {
+            ...corsHeaders,
+            'Content-Type': 'application/json',
+          },
+          status: 400,
+        }
+      )
     }
+
     if (name.length > 100) {
-      return new Response(JSON.stringify({ error: 'Name exceeds maximum length of 100 characters' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 400,
-      })
+      return new Response(
+        JSON.stringify({
+          error: 'Name exceeds maximum length of 100 characters',
+        }),
+        {
+          headers: {
+            ...corsHeaders,
+            'Content-Type': 'application/json',
+          },
+          status: 400,
+        }
+      )
     }
 
-    if (!email || typeof email !== 'string' || email.trim().length === 0) {
-      return new Response(JSON.stringify({ error: 'Email is required' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 400,
-      })
+    // Validate email
+    if (
+      !email ||
+      typeof email !== 'string' ||
+      email.trim().length === 0
+    ) {
+      return new Response(
+        JSON.stringify({
+          error: 'Email is required',
+        }),
+        {
+          headers: {
+            ...corsHeaders,
+            'Content-Type': 'application/json',
+          },
+          status: 400,
+        }
+      )
     }
+
     if (email.length > 255) {
-      return new Response(JSON.stringify({ error: 'Email exceeds maximum length of 255 characters' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 400,
-      })
+      return new Response(
+        JSON.stringify({
+          error: 'Email exceeds maximum length of 255 characters',
+        }),
+        {
+          headers: {
+            ...corsHeaders,
+            'Content-Type': 'application/json',
+          },
+          status: 400,
+        }
+      )
     }
+
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
     if (!emailRegex.test(email)) {
-      return new Response(JSON.stringify({ error: 'Invalid email address format' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 400,
-      })
+      return new Response(
+        JSON.stringify({
+          error: 'Invalid email address format',
+        }),
+        {
+          headers: {
+            ...corsHeaders,
+            'Content-Type': 'application/json',
+          },
+          status: 400,
+        }
+      )
     }
 
-    if (!subject || typeof subject !== 'string' || subject.trim().length === 0) {
-      return new Response(JSON.stringify({ error: 'Subject is required' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 400,
-      })
+    // Validate subject
+    if (
+      !subject ||
+      typeof subject !== 'string' ||
+      subject.trim().length === 0
+    ) {
+      return new Response(
+        JSON.stringify({
+          error: 'Subject is required',
+        }),
+        {
+          headers: {
+            ...corsHeaders,
+            'Content-Type': 'application/json',
+          },
+          status: 400,
+        }
+      )
     }
+
     if (subject.length > 200) {
-      return new Response(JSON.stringify({ error: 'Subject exceeds maximum length of 200 characters' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 400,
-      })
+      return new Response(
+        JSON.stringify({
+          error:
+            'Subject exceeds maximum length of 200 characters',
+        }),
+        {
+          headers: {
+            ...corsHeaders,
+            'Content-Type': 'application/json',
+          },
+          status: 400,
+        }
+      )
     }
 
-    if (!message || typeof message !== 'string' || message.trim().length === 0) {
-      return new Response(JSON.stringify({ error: 'Message is required' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 400,
-      })
+    // Validate message
+    if (
+      !message ||
+      typeof message !== 'string' ||
+      message.trim().length === 0
+    ) {
+      return new Response(
+        JSON.stringify({
+          error: 'Message is required',
+        }),
+        {
+          headers: {
+            ...corsHeaders,
+            'Content-Type': 'application/json',
+          },
+          status: 400,
+        }
+      )
     }
+
     if (message.length > 5000) {
-      return new Response(JSON.stringify({ error: 'Message exceeds maximum length of 5000 characters' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 400,
-      })
+      return new Response(
+        JSON.stringify({
+          error:
+            'Message exceeds maximum length of 5000 characters',
+        }),
+        {
+          headers: {
+            ...corsHeaders,
+            'Content-Type': 'application/json',
+          },
+          status: 400,
+        }
+      )
     }
 
+    // Verify Resend API key
     if (!RESEND_API_KEY) {
       console.error('RESEND_API_KEY is not set')
-      return new Response(JSON.stringify({ error: 'Email delivery service is currently not configured' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 500,
-      })
+
+      return new Response(
+        JSON.stringify({
+          error:
+            'Email delivery service is currently not configured',
+        }),
+        {
+          headers: {
+            ...corsHeaders,
+            'Content-Type': 'application/json',
+          },
+          status: 500,
+        }
+      )
     }
 
-    // 5. HTML Escape all inputs before template interpolation
+    // 5. Sanitize all HTML inputs
     const safeName = escapeHtml(name.trim())
     const safeEmail = escapeHtml(email.trim())
     const safeSubject = escapeHtml(subject.trim())
     const safeMessage = escapeHtml(message.trim())
 
-    // 6. Send email via Resend
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${RESEND_API_KEY}`,
-      },
-      body: JSON.stringify({
-        from: 'Uyarcha Contact <onboarding@resend.dev>',
-        to: CONTACT_RECIPIENT_EMAIL,
-        reply_to: email.trim(),
-        subject: `New Contact Message: ${safeSubject}`,
-        html: `
-          <div style="font-family: sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #eee; border-radius: 8px; padding: 24px;">
-            <h2 style="color: #ff6600; margin-top: 0;">New Contact Inquiry from Uyarcha.tech</h2>
-            <p><strong>Name:</strong> ${safeName}</p>
-            <p><strong>Email:</strong> <a href="mailto:${safeEmail}">${safeEmail}</a></p>
-            <p><strong>Subject:</strong> ${safeSubject}</p>
-            <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
-            <p><strong>Message:</strong></p>
-            <div style="background: #f9f9f9; padding: 16px; border-radius: 6px; white-space: pre-wrap; font-size: 14px;">${safeMessage}</div>
-            <p style="font-size: 11px; color: #999; margin-top: 24px;">Sent securely from Uyarcha Edge Function.</p>
-          </div>
-        `,
-      }),
-    })
+    // 6. Send email using Resend
+    const res = await fetch(
+      'https://api.resend.com/emails',
+      {
+        method: 'POST',
+
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${RESEND_API_KEY}`,
+        },
+
+        body: JSON.stringify({
+          from: 'Uyarcha Contact <onboarding@resend.dev>',
+
+          to: CONTACT_RECIPIENT_EMAIL,
+
+          reply_to: email.trim(),
+
+          subject: `New Contact Message: ${safeSubject}`,
+
+          html: `
+            <div style="
+              font-family: sans-serif;
+              line-height: 1.6;
+              color: #333;
+              max-width: 600px;
+              margin: 0 auto;
+              border: 1px solid #eee;
+              border-radius: 8px;
+              padding: 24px;
+            ">
+
+              <h2 style="
+                color: #ff6600;
+                margin-top: 0;
+              ">
+                New Contact Inquiry from Uyarcha.tech
+              </h2>
+
+              <p>
+                <strong>Name:</strong>
+                ${safeName}
+              </p>
+
+              <p>
+                <strong>Email:</strong>
+                <a href="mailto:${safeEmail}">
+                  ${safeEmail}
+                </a>
+              </p>
+
+              <p>
+                <strong>Subject:</strong>
+                ${safeSubject}
+              </p>
+
+              <hr style="
+                border: none;
+                border-top: 1px solid #eee;
+                margin: 20px 0;
+              " />
+
+              <p>
+                <strong>Message:</strong>
+              </p>
+
+              <div style="
+                background: #f9f9f9;
+                padding: 16px;
+                border-radius: 6px;
+                white-space: pre-wrap;
+                font-size: 14px;
+              ">${safeMessage}</div>
+
+              <p style="
+                font-size: 11px;
+                color: #999;
+                margin-top: 24px;
+              ">
+                Sent securely from Uyarcha Edge Function.
+              </p>
+
+            </div>
+          `,
+        }),
+      }
+    )
 
     const resData = await res.json()
 
+    // Handle Resend delivery failure
     if (!res.ok) {
       console.error('Resend delivery failed:', resData)
-      return new Response(JSON.stringify({ error: resData.message || 'Failed to dispatch email' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 400,
-      })
+
+      return new Response(
+        JSON.stringify({
+          error:
+            resData.message || 'Failed to dispatch email',
+        }),
+        {
+          headers: {
+            ...corsHeaders,
+            'Content-Type': 'application/json',
+          },
+          status: 400,
+        }
+      )
     }
 
-    return new Response(JSON.stringify({ success: true }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      status: 200,
-    })
+    // Successful response
+    return new Response(
+      JSON.stringify({
+        success: true,
+      }),
+      {
+        headers: {
+          ...corsHeaders,
+          'Content-Type': 'application/json',
+        },
+        status: 200,
+      }
+    )
   } catch (error: any) {
-    console.error('Edge function handler error:', error.message)
-    return new Response(JSON.stringify({ error: error.message || 'Internal server error' }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      status: 500,
-    })
+    console.error(
+      'Edge function handler error:',
+      error.message
+    )
+
+    return new Response(
+      JSON.stringify({
+        error: error.message || 'Internal server error',
+      }),
+      {
+        headers: {
+          ...corsHeaders,
+          'Content-Type': 'application/json',
+        },
+        status: 500,
+      }
+    )
   }
 })
