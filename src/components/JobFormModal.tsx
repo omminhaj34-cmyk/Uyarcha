@@ -8,6 +8,7 @@ interface JobFormModalProps {
   job: Job | null;
   onSave: (data: JobInput, imageFile: File | null) => void;
   isSaving: boolean;
+  internshipOnly?: boolean;
 }
 
 const suggestedRoles = [
@@ -35,6 +36,7 @@ const JobFormModal = ({
   job,
   onSave,
   isSaving,
+  internshipOnly = false,
 }: JobFormModalProps) => {
   const [formData, setFormData] = useState<Partial<JobInput>>({
     title: "",
@@ -77,7 +79,7 @@ const JobFormModal = ({
         role: "Full Stack Developer",
         description: "",
         work_arrangement: "Remote",
-        employment_type: "Full-time",
+        employment_type: internshipOnly ? "Internship" : "Full-time",
         location: "",
         application_url: "",
         status: "published",
@@ -88,7 +90,7 @@ const JobFormModal = ({
     }
     setImageFile(null);
     setErrorMessage(null);
-  }, [job, isOpen]);
+  }, [job, isOpen, internshipOnly]);
 
   if (!isOpen) return null;
 
@@ -289,6 +291,7 @@ const JobFormModal = ({
               </label>
               <select
                 value={formData.employment_type || "Full-time"}
+                disabled={internshipOnly}
                 onChange={(e) =>
                   setFormData({
                     ...formData,

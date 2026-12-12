@@ -82,6 +82,8 @@ const Blog = () => {
               {categoryFilter ? categoryFilter : debouncedSearch ? `Search results` : "The Feed"}
             </h1>
             <p className="text-muted-foreground font-medium">Discover stories, thinking, and expertise.</p>
+            {debouncedSearch && <Link className="mt-2 inline-block text-sm font-semibold underline hover:text-accent"
+              to={`/notes/?search=${encodeURIComponent(debouncedSearch)}`}>Search study resources</Link>}
           </div>
 
           <div className="relative w-full md:max-w-md">

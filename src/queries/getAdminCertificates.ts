@@ -12,9 +12,9 @@ export async function getAdminCertificates(): Promise<Certificate[]> {
       .order("created_at", { ascending: false, nullsFirst: false });
 
     if (!error && data) {
-      return data.map((item: any) => ({
+      return data.map((item) => ({
         ...item,
-        pricing_type: item.pricing_type || "free",
+        pricing_type: item.pricing_type === "paid" ? "paid" : "free",
         price: item.price !== null && item.price !== undefined ? Number(item.price) : null,
         currency: item.currency || "INR",
       }));
@@ -45,7 +45,7 @@ export async function getAdminCertificates(): Promise<Certificate[]> {
       throw new Error(error.message);
     }
     
-    return data || [];
+    return [];
   } catch (err: any) {
     console.error("CERT QUERY EXCEPTION", err);
     throw new Error(err.message || "Failed to fetch admin certificates");

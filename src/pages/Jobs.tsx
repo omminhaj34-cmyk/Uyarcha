@@ -1,9 +1,10 @@
 import { useState, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Briefcase, Sparkles, Filter, AlertCircle } from "lucide-react";
 import Layout from "@/components/Layout";
 import JobCard from "@/components/JobCard";
 import { usePublicJobs } from "@/hooks/useJobs";
+import { useSearchResultAnchor } from "@/hooks/useSearchResultAnchor";
 import type { Job } from "@/types/job";
 
 // Fallback seed opportunities if DB table is completely fresh / empty
@@ -53,7 +54,9 @@ const fallbackSeedJobs: Job[] = [
 ];
 
 const Jobs = () => {
-  const { data: dbJobs = [], isLoading, isError } = usePublicJobs();
+  const { hash } = useLocation();
+  const directResult = hash.startsWith("#job-");
+  const { data: dbJobs = [], isLoading, isError } = usePublicJobs(directResult);
   const [filterType, setFilterType] = useState<string>("All");
 
   // Display DB jobs if available; if DB query returns 0 jobs, show fallback seed jobs so page is never broken
@@ -69,6 +72,7 @@ const Jobs = () => {
         job.employment_type.toLowerCase() === filterType.toLowerCase()
     );
   }, [allJobs, filterType]);
+  useSearchResultAnchor(directResult ? hash : "", filteredJobs.some((job) => hash === `#job-${job.id}`));
 
   return (
     <Layout>

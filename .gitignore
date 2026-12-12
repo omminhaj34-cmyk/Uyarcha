@@ -25,10 +25,21 @@ dist-ssr
 *.sln
 *.sw?
 .env
-.env.local
+.env.*
+!.env.example
+.dev.vars*
 
 # Local development certificates
 .certs/
 *.pem
 *.key
 *.crt
+
+
+*.zip
+supabase/.temp/
+.env
+.env.*
+!.env.example
+node_modules/
+dist/

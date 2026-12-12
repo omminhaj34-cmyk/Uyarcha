@@ -1,7 +1,7 @@
-import { useState, useEffect, Suspense, lazy, useMemo } from "react";
-import { Helmet } from "react-helmet-async";
-import Layout from "@/components/Layout";
-import { Link } from "react-router-dom";
+import { useState, Suspense, lazy, useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useCmsAccess } from "@/lib/cmsAccess";
+import { CmsHeading } from "@/components/cms/CmsControls";
 import { toast } from "sonner";
 import {
     PlusCircle,
@@ -14,14 +14,8 @@ import {
     Eye,
     FileText,
     Download,
-    LogOut,
-    Award,
-    Briefcase,
-    CloudOff,
-    ExternalLink,
-    ShieldCheck,
 } from "lucide-react";
-import { getImageUrl, supabase, isInvalid as isSupabaseConfigInvalid } from "@/lib/supabase";
+import { getImageUrl } from "@/lib/supabase";
 import { categories } from "@/lib/constants";
 import type { Article } from "@/types/post";
 
@@ -39,13 +33,11 @@ const quillModules = {
     ]
 };
 
-import { calculateReadTime, slugify } from "@/lib/db";
+import { slugify } from "@/lib/db";
 import { useAdminPosts, useDeletePost, useSavePost } from "@/hooks/useAdminPosts";
 import { getPostContentForAdmin } from "@/queries/adminPosts";
 import PageLoader from "@/components/PageLoader";
 import ErrorFallback from "@/components/ErrorFallback";
-import AdminCertificateTable from "@/components/AdminCertificateTable";
-import AdminJobsSection from "@/components/AdminJobsSection";
 import { sanitizeArticleContent } from "@/lib/sanitize";
 import { postSchema } from "@/lib/validations/post";
 
@@ -86,17 +78,17 @@ const getStatusBadge = (status?: string) => {
     );
 };
 
-type AdminTab = "posts" | "jobs" | "certificates";
-
-const Admin = () => {
-    const [userEmail, setUserEmail] = useState<string>("Admin");
-    const [isModalOpen, setIsModalOpen] = useState(false);
+const AdminArticles = () => {
+    const { role } = useCmsAccess();
+    const [params, setParams] = useSearchParams();
+    const [isModalOpen, setIsModalOpen] = useState(params.has("new"));
     const [editingPost, setEditingPost] = useState<Partial<Article> | null>(null);
-    const [formData, setFormData] = useState<Partial<Article>>({});
+    const [formData, setFormData] = useState<Partial<Article>>(() => ({
+        date: new Date().toISOString().slice(0, 10), category: categories[0], status: "published",
+    }));
     const [tagsInput, setTagsInput] = useState("");
     const [imageFile, setImageFile] = useState<File | null>(null);
     const [imagePreview, setImagePreview] = useState<string | null>(null);
-    const [activeTab, setActiveTab] = useState<AdminTab>("posts");
 
     const { 
         data: posts = [] as Partial<Article>[], 
@@ -106,19 +98,6 @@ const Admin = () => {
     } = useAdminPosts(true);
     
     const [isLoadingContent, setIsLoadingContent] = useState(false);
-
-    useEffect(() => {
-        supabase.auth.getUser().then(({ data: { user } }) => {
-            if (user?.email) {
-                setUserEmail(user.email);
-            }
-        });
-    }, []);
-
-    const handleSignOut = async () => {
-        await supabase.auth.signOut();
-        toast.info("Signed out successfully");
-    };
 
     const handleExport = () => {
         const dataStr = JSON.stringify(posts, null, 2);
@@ -133,6 +112,7 @@ const Admin = () => {
 
     const closeModal = () => {
         setIsModalOpen(false);
+        if (params.has("new")) setParams({}, { replace: true });
         setEditingPost(null);
         setImageFile(null);
         setImagePreview(null);
@@ -181,7 +161,7 @@ const Admin = () => {
         data.content = sanitizeArticleContent(content);
         data.category = formData.category || categories[0] || "General";
         data.tags = tagsInput.split(",").map((t: string) => t.trim()).filter(Boolean);
-        data.author = userEmail || "Admin";
+        data.author = data.author && !data.author.includes("@") ? data.author : "Uyarcha Editorial";
         data.excerpt = formData.excerpt?.trim() || "";
         data.seo_title = formData.seo_title?.trim() || null;
         data.seo_description = formData.seo_description?.trim() || "";
@@ -190,7 +170,6 @@ const Admin = () => {
 
         const rawSlug = formData.slug?.trim() || title;
         data.slug = slugify(rawSlug);
-        data.readTime = calculateReadTime(data.content);
 
         const publishDate = formData.date ? new Date(formData.date).toISOString() : new Date().toISOString();
         data.publish_date = publishDate;
@@ -228,7 +207,7 @@ const Admin = () => {
             setIsLoadingContent(false);
             
             if (fullPost) {
-                 setFormData(prev => ({ ...prev, content: fullPost.content, excerpt: fullPost.excerpt, seo_title: fullPost.seo_title, seo_description: fullPost.seo_description, seo_keywords: fullPost.seo_keywords }));
+                 setFormData(prev => ({ ...prev, content: fullPost.content, excerpt: fullPost.excerpt, author: fullPost.author ?? prev.author, seo_title: fullPost.seo_title, seo_description: fullPost.seo_description, seo_keywords: fullPost.seo_keywords }));
                  setTagsInput(fullPost.tags?.join(", ") || "");
             }
 
@@ -241,7 +220,7 @@ const Admin = () => {
                 slug: "",
                 excerpt: "",
                 content: "",
-                author: userEmail || "Admin",
+                author: "Uyarcha Editorial",
                 date: today,
                 category: categories[0],
                 image: "",
@@ -265,160 +244,21 @@ const Admin = () => {
         };
     }, [posts]);
 
-    if (isPostsLoading && activeTab === "posts") return <PageLoader message="Syncing dashboard metrics..." hideNavbar={true} hideFooter={true} />;
-    if (isPostsError && activeTab === "posts") return <ErrorFallback message="Failed to connect to database." onRetry={refetchPosts} />;
+    if (isPostsLoading) return <PageLoader message="Syncing dashboard metrics..." hideNavbar={true} hideFooter={true} />;
+    if (isPostsError) return <ErrorFallback message="Failed to connect to database." onRetry={refetchPosts} />;
 
     return (
-        /* Render without public navbar and footer */
-        <Layout hideNavbar={true} hideFooter={true}>
-            <Helmet>
-                <title>Admin Dashboard | Uyarcha</title>
-                <meta name="robots" content="noindex,nofollow" />
-            </Helmet>
-            
-            {/* Dedicated Admin Navigation Bar */}
-            <header className="border-b border-border bg-card sticky top-0 z-40">
-                <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                        <Link to="/" className="font-display text-2xl font-bold tracking-tight text-foreground hover:text-accent transition-colors">
-                            Uyarcha
-                        </Link>
-                        <span className="text-border">/</span>
-                        <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-accent/10 text-accent font-semibold text-xs">
-                            <ShieldCheck size={14} />
-                            <span>Admin Portal</span>
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 sm:gap-4">
-                        <Link
-                            to="/"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
-                        >
-                            <span>View Public Site</span>
-                            <ExternalLink size={12} />
-                        </Link>
-
-                        <button
-                            type="button"
-                            onClick={handleSignOut}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-xs font-semibold text-muted-foreground hover:text-destructive hover:bg-destructive/10 hover:border-destructive/30 transition-colors"
-                        >
-                            <LogOut size={13} />
-                            <span>Sign Out</span>
-                        </button>
-                    </div>
-                </div>
-            </header>
-
-            {/* Main Admin Content Container */}
-            <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-fade-in">
-                {/* Admin Header with Welcome Info */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-                    <div className="space-y-1">
-                        <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-foreground">
-                            Admin Dashboard
-                        </h1>
-                        <p className="text-sm text-muted-foreground flex items-center flex-wrap gap-1.5">
-                            <span>Logged in as</span>
-                            <span className="font-semibold text-foreground bg-secondary px-2 py-0.5 rounded text-xs sm:text-sm">
-                                {userEmail}
-                            </span>
-                            <span className="text-muted-foreground/60">•</span>
-                            <span>Content Management System</span>
-                        </p>
-                    </div>
-
-                    {activeTab === "posts" && (
-                        <div className="flex items-center flex-wrap gap-2.5 sm:gap-3">
-                            <button
-                                type="button"
-                                onClick={handleExport}
-                                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-border bg-card text-foreground text-sm font-semibold hover:bg-secondary hover:text-accent transition-colors shadow-xs"
-                            >
-                                <Download className="w-4 h-4 text-muted-foreground" />
-                                <span>Export JSON</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => openModal()}
-                                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-accent text-white text-sm font-bold hover:opacity-90 transition-all shadow-md shadow-accent/25"
-                            >
-                                <PlusCircle className="w-4 h-4" />
-                                <span>New Post</span>
-                            </button>
-                        </div>
-                    )}
-                </div>
-
-                {/* 3 Main Management Tabs: Posts | Jobs | Certificates */}
-                <div className="flex items-center border-b border-border mb-8 overflow-x-auto">
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab("posts")}
-                        className={`px-6 py-3 font-bold text-sm border-b-2 transition-all flex items-center gap-2 -mb-px shrink-0 ${
-                            activeTab === "posts"
-                                ? "border-accent text-accent"
-                                : "border-transparent text-muted-foreground hover:text-foreground hover:border-muted-foreground/30"
-                        }`}
-                    >
-                        <FileText size={16} />
-                        <span>Posts</span>
-                        <span className="ml-1 text-xs px-2 py-0.5 rounded-full bg-secondary font-semibold text-muted-foreground">
-                            {posts.length}
-                        </span>
+        <div className="space-y-5">
+            <CmsHeading title="Articles" action={
+                <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={handleExport} className="inline-flex items-center gap-2 rounded-lg border bg-card px-4 py-2.5 text-sm font-semibold hover:bg-muted">
+                        <Download size={16} /> Export JSON
                     </button>
-
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab("jobs")}
-                        className={`px-6 py-3 font-bold text-sm border-b-2 transition-all flex items-center gap-2 -mb-px shrink-0 ${
-                            activeTab === "jobs"
-                                ? "border-accent text-accent"
-                                : "border-transparent text-muted-foreground hover:text-foreground hover:border-muted-foreground/30"
-                        }`}
-                    >
-                        <Briefcase size={16} />
-                        <span>Jobs</span>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab("certificates")}
-                        className={`px-6 py-3 font-bold text-sm border-b-2 transition-all flex items-center gap-2 -mb-px shrink-0 ${
-                            activeTab === "certificates"
-                                ? "border-accent text-accent"
-                                : "border-transparent text-muted-foreground hover:text-foreground hover:border-muted-foreground/30"
-                        }`}
-                    >
-                        <Award size={16} />
-                        <span>Certificates</span>
+                    <button type="button" onClick={() => openModal()} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90">
+                        <PlusCircle size={16} /> New article
                     </button>
                 </div>
-
-                {/* Supabase Connection Warning */}
-                {isSupabaseConfigInvalid && (
-                    <div className="mb-8 bg-destructive/10 border border-destructive/20 p-4 rounded-2xl flex items-center justify-between gap-4 animate-in fade-in slide-in-from-top-4">
-                        <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 bg-destructive/20 text-destructive rounded-full flex items-center justify-center flex-shrink-0">
-                                <CloudOff size={20} />
-                            </div>
-                            <div>
-                                <h3 className="font-bold text-destructive">Supabase Not Connected</h3>
-                                <p className="text-xs text-muted-foreground">Your .env file has placeholder values. Data syncing will not work until correctly configured.</p>
-                            </div>
-                        </div>
-                        <Link to="/" className="text-xs font-bold px-4 py-2 bg-destructive text-white rounded-lg whitespace-nowrap">Go Back</Link>
-                    </div>
-                )}
-
-                {/* TAB CONTENT */}
-
-                {/* 1. POSTS SECTION */}
-                {activeTab === "posts" && (
-                    <>
+            } />
                         {/* 4 Statistics Cards */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 lg:gap-6 mb-8">
                             <div className="bg-card border border-border p-6 rounded-xl shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between min-h-[120px]">
@@ -565,6 +405,7 @@ const Admin = () => {
                                                             >
                                                                 <Edit size={16} />
                                                             </button>
+                                                            {role === "super_admin" && (
                                                             <button 
                                                                 type="button"
                                                                 onClick={() => handleDelete(post.id as string)} 
@@ -574,6 +415,7 @@ const Admin = () => {
                                                             >
                                                                 <Trash2 size={16} />
                                                             </button>
+                                                            )}
                                                         </div>
                                                     </td>
                                                 </tr>
@@ -722,17 +564,8 @@ const Admin = () => {
                                 </div>
                             </div>
                         )}
-                    </>
-                )}
-
-                {/* 2. JOBS SECTION */}
-                {activeTab === "jobs" && <AdminJobsSection />}
-
-                {/* 3. CERTIFICATES SECTION */}
-                {activeTab === "certificates" && <AdminCertificateTable isLoggedIn={true} />}
-            </div>
-        </Layout>
+        </div>
     );
 };
 
-export default Admin;
+export default AdminArticles;

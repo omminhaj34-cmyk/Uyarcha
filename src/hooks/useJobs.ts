@@ -1,14 +1,16 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getPublishedJobs, getAllAdminJobs } from "@/queries/jobs";
 import { createJob, updateJob, deleteJob, toggleJobStatus } from "@/mutations/jobs";
+import { refreshCmsOverview } from "@/lib/cmsQueryKeys";
 import { toast } from "sonner";
 import type { Job, JobInput, JobStatus } from "@/types/job";
 
-export const usePublicJobs = () => {
+export const usePublicJobs = (refreshTarget = false) => {
   return useQuery<Job[]>({
     queryKey: ["public-jobs"],
     queryFn: getPublishedJobs,
     staleTime: 1000 * 60 * 5,
+    refetchOnMount: refreshTarget ? "always" : true,
   });
 };
 
@@ -39,6 +41,7 @@ export const useSaveJob = (editingJob: Job | null, closeModal: () => void) => {
       }
     },
     onSuccess: (savedJob) => {
+      refreshCmsOverview(queryClient);
       queryClient.invalidateQueries({ queryKey: ["admin-jobs"] });
       queryClient.invalidateQueries({ queryKey: ["public-jobs"] });
 
@@ -66,6 +69,7 @@ export const useDeleteJob = () => {
   return useMutation({
     mutationFn: deleteJob,
     onSuccess: () => {
+      refreshCmsOverview(queryClient);
       queryClient.invalidateQueries({ queryKey: ["admin-jobs"] });
       queryClient.invalidateQueries({ queryKey: ["public-jobs"] });
       toast.success("Job deleted successfully.");
@@ -83,6 +87,7 @@ export const useToggleJobStatus = () => {
     mutationFn: ({ id, newStatus }: { id: string; newStatus: JobStatus }) =>
       toggleJobStatus(id, newStatus),
     onSuccess: (job) => {
+      refreshCmsOverview(queryClient);
       queryClient.invalidateQueries({ queryKey: ["admin-jobs"] });
       queryClient.invalidateQueries({ queryKey: ["public-jobs"] });
       toast.success(

@@ -1,6 +1,10 @@
-import { useState, useEffect } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { useState, useEffect, useRef } from "react";
+import { Link, NavLink, useLocation, useMatch } from "react-router-dom";
 import { Menu, X, Search } from "lucide-react";
+import GlobalSearchBox from "@/components/GlobalSearchBox";
+import { trackAnalyticsEvent } from "@/lib/analytics";
+import { normalizeSearchQuery, SEARCH_CATEGORIES, searchType, type SearchType } from "@/lib/globalSearch";
+import { pageAllowsAdSense } from "@/lib/seo";
 
 interface NavItem {
   label: string;
@@ -11,6 +15,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { label: "Home", to: "/", end: true },
   { label: "Jobs", to: "/jobs" },
+  { label: "Notes", to: "/notes" },
   { label: "Certificate", to: "/certificates" },
   { label: "About", to: "/about" },
   { label: "Contact", to: "/contact" },
@@ -20,13 +25,15 @@ const navItems: NavItem[] = [
 const Navbar = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const navigate = useNavigate();
+  const [category, setCategory] = useState<SearchType>("all");
+  const searchButton = useRef<HTMLButtonElement>(null);
+  const location = useLocation();
+  const onSearchPage = Boolean(useMatch("/search"));
 
-  // Handle Escape key to close open menus/overlays
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (searchOpen) searchButton.current?.focus();
         setSearchOpen(false);
         setMobileOpen(false);
       }
@@ -34,17 +41,28 @@ const Navbar = () => {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [searchOpen]);
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = searchQuery.trim();
-    if (trimmed) {
-      navigate(`/blog?search=${encodeURIComponent(trimmed)}`);
+  useEffect(() => {
+    setSearchOpen(false);
+    setMobileOpen(false);
+  }, [location.key]);
+
+  function toggleSearch() {
+    if (searchOpen) {
       setSearchOpen(false);
-      setMobileOpen(false);
+    } else {
+      const params = new URLSearchParams(location.search);
+      setCategory(onSearchPage ? searchType(params.get("type")) : "all");
+      setSearchOpen(true);
     }
-  };
+    setMobileOpen(false);
+  }
+
+  function closeSearch() {
+    setSearchOpen(false);
+    searchButton.current?.focus();
+  }
 
   return (
     <header className="border-b border-border bg-card sticky top-0 z-50">
@@ -52,6 +70,7 @@ const Navbar = () => {
         {/* Uyarcha Brand Logo */}
         <Link
           to="/"
+          reloadDocument={onSearchPage}
           className="font-display text-2xl font-bold tracking-tight text-foreground shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
           aria-label="Uyarcha Home"
         >
@@ -67,6 +86,7 @@ const Navbar = () => {
             <NavLink
               key={item.to}
               to={item.to}
+              reloadDocument={onSearchPage || !pageAllowsAdSense(item.to)}
               end={item.end}
               className={({ isActive }) =>
                 `text-sm transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm py-1 ${
@@ -84,18 +104,23 @@ const Navbar = () => {
         {/* Right Action Icons (Search & Mobile Menu) */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
+            ref={searchButton}
             type="button"
-            onClick={() => setSearchOpen((prev) => !prev)}
+            onClick={toggleSearch}
             className="p-2 rounded-md text-foreground hover:bg-secondary hover:text-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             aria-label={searchOpen ? "Close search bar" : "Open search bar"}
             aria-expanded={searchOpen}
+            aria-controls={searchOpen ? "global-navigation-search" : undefined}
           >
             <Search className="w-5 h-5" />
           </button>
 
           <button
             type="button"
-            onClick={() => setMobileOpen((prev) => !prev)}
+            onClick={() => {
+              setMobileOpen((prev) => !prev);
+              setSearchOpen(false);
+            }}
             className="md:hidden p-2 rounded-md text-foreground hover:bg-secondary hover:text-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
             aria-expanded={mobileOpen}
@@ -108,19 +133,27 @@ const Navbar = () => {
 
       {/* Desktop & Mobile Search Dropdown */}
       {searchOpen && (
-        <div className="border-t border-border bg-background animate-fade-in">
+        <div id="global-navigation-search" className="border-t border-border bg-background animate-fade-in">
           <div className="container py-3">
-            <form onSubmit={handleSearch} className="relative max-w-2xl mx-auto">
-              <input
-                type="search"
-                placeholder="Search articles, tutorials, and topics..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-input bg-card text-foreground placeholder:text-muted-foreground text-sm focus:outline-none focus:ring-2 focus:ring-accent transition-shadow"
-                autoFocus
-              />
-              <Search className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </form>
+            <div className="mx-auto max-w-2xl">
+              <GlobalSearchBox type={category} source="navbar" autoFocus onClose={closeSearch}
+                initialQuery={onSearchPage ? normalizeSearchQuery(new URLSearchParams(location.search).get("q")) : ""}
+                categories={
+                  <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Search categories">
+                    {SEARCH_CATEGORIES.map(({ value, label }) => (
+                      <button key={value} type="button" aria-pressed={category === value}
+                        className={`rounded-md px-2.5 py-1.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${category === value ? "bg-accent/20 text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
+                        onClick={() => {
+                          if (category === value) return;
+                          setCategory(value);
+                          trackAnalyticsEvent("global_search_category", { search_category: value, source: "navbar" });
+                        }}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                } />
+            </div>
           </div>
         </div>
       )}
@@ -138,6 +171,7 @@ const Navbar = () => {
               <NavLink
                 key={item.to}
                 to={item.to}
+                reloadDocument={onSearchPage || !pageAllowsAdSense(item.to)}
                 end={item.end}
                 onClick={() => setMobileOpen(false)}
                 className={({ isActive }) =>
@@ -151,20 +185,6 @@ const Navbar = () => {
                 {item.label}
               </NavLink>
             ))}
-
-            {/* Mobile Integrated Search */}
-            <div className="pt-3 mt-2 border-t border-border">
-              <form onSubmit={handleSearch} className="relative">
-                <input
-                  type="search"
-                  placeholder="Search articles..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 rounded-lg border border-input bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-accent"
-                />
-                <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              </form>
-            </div>
           </div>
         </div>
       )}

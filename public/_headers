@@ -6,14 +6,30 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=(), document-domain=()
   Content-Security-Policy: object-src 'none'; base-uri 'none'; frame-ancestors 'none'
 
-/admin/
+/admin
   X-Robots-Tag: noindex
   Cache-Control: no-store
   ! Content-Security-Policy
   Content-Security-Policy: script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
 
+/admin/*
+  X-Robots-Tag: noindex
+  Cache-Control: no-store
+  ! Content-Security-Policy
+  Content-Security-Policy: script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
+
+/search
+  X-Robots-Tag: noindex, follow
+  ! Referrer-Policy
+  Referrer-Policy: no-referrer
+
+/search/*
+  X-Robots-Tag: noindex, follow
+  ! Referrer-Policy
+  Referrer-Policy: no-referrer
+
 https://:project.pages.dev/*
   X-Robots-Tag: noindex
 
 https://:version.:project.pages.dev/*
-  X-Robots-Tag: noindex
+  X-Robots-Tag: noindex */

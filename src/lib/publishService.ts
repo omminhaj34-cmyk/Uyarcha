@@ -1,5 +1,6 @@
 import { supabase } from "./supabase";
 import type { Article } from "@/types/post";
+import type { TablesInsert, TablesUpdate } from "@/types/database.generated";
 
 export interface PublishResult {
   success: boolean;
@@ -18,16 +19,6 @@ export const slugify = (text: string): string => {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
   return clean || `post-${Date.now().toString(36)}`;
-};
-
-/* ======================
-READ TIME UTILITY
-====================== */
-
-const calculateReadTime = (content: string): string => {
-  const words = (content || "").replace(/<[^>]*>/g, " ").trim().split(/\s+/).filter(Boolean).length;
-  const minutes = Math.max(1, Math.ceil(words / 200));
-  return `${minutes} min read`;
 };
 
 /* ======================
@@ -97,7 +88,7 @@ IMAGE UPLOAD PIPELINE
 
 const VALID_MIMES = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml"];
 
-export const uploadImage = async (file: File, retries = 1): Promise<string> => {
+export const uploadImage = async (file: File, bucket: "blog-images" | "certificate-images" | "company-logos" = "blog-images"): Promise<string> => {
   if (!VALID_MIMES.includes(file.type)) {
     throw new Error(`Invalid file type: ${file.type}. Allowed: JPEG, PNG, WEBP, GIF, SVG.`);
   }
@@ -107,41 +98,22 @@ export const uploadImage = async (file: File, retries = 1): Promise<string> => {
     throw new Error("Image file size exceeds the 5MB maximum limit.");
   }
 
-  try {
-    const ext = file.name.split(".").pop()?.replace(/[^a-z0-9]/gi, "").toLowerCase() || "webp";
-    const cleanName = file.name.split(".")[0].replace(/[^a-z0-9]/gi, "-").toLowerCase();
-    const safeUUID = `${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 8)}`;
-    const fileName = `${safeUUID}-${cleanName.substring(0, 20)}.${ext}`;
-
-    // Try 'Image' bucket first
-    let uploadRes = await supabase.storage.from("Image").upload(fileName, file, {
-      cacheControl: "3600",
-      upsert: false,
-    });
-
-    // Fallback to 'images' bucket if 'Image' fails with bucket not found
-    if (uploadRes.error && uploadRes.error.message?.includes("Bucket not found")) {
-      uploadRes = await supabase.storage.from("images").upload(fileName, file, {
-        cacheControl: "3600",
-        upsert: false,
-      });
-    }
-
-    if (uploadRes.error) {
-      throw uploadRes.error;
-    }
-
-    const { data } = supabase.storage.from("Image").getPublicUrl(fileName);
-    return data.publicUrl;
-  } catch (error: any) {
-    if (retries > 0) {
-      console.warn("Storage upload retry...", error);
-      await new Promise((r) => setTimeout(r, 1000));
-      return uploadImage(file, retries - 1);
-    }
-    console.error("Image upload failed:", error);
-    throw new Error(`Image upload failed: ${error.message || "Network or storage error"}`);
+  if (file.type !== "image/svg+xml") {
+    const { uploadMedia, publicMediaUrl } = await import("@/lib/cmsApi");
+    const image = await uploadMedia(file, bucket, () => undefined);
+    return publicMediaUrl(image);
   }
+
+  // Legacy SVG uploads continue to use the existing image bucket.
+  const name = `${crypto.randomUUID()}.svg`;
+  let target = supabase.storage.from("Image");
+  let result = await target.upload(name, file);
+  if (result.error?.message?.includes("Bucket not found")) {
+    target = supabase.storage.from("images");
+    result = await target.upload(name, file);
+  }
+  if (result.error) throw result.error;
+  return target.getPublicUrl(name).data.publicUrl;
 };
 
 /* ======================
@@ -211,11 +183,8 @@ export async function publishPost(
       ? postData.tags.map((t) => String(t).trim()).filter(Boolean)
       : [];
 
-    /* CALCULATE READ TIME */
-    const readTime = postData.readTime || calculateReadTime(postData.content);
-
     /* ASSEMBLE INSERT PAYLOAD */
-    const insertData: Record<string, any> = {
+    const insertData: TablesInsert<"posts"> = {
       title: postData.title.trim(),
       slug: finalSlug,
       content: postData.content.trim(),
@@ -226,7 +195,6 @@ export async function publishPost(
       status: status,
       featured: Boolean(postData.featured),
       author: postData.author || "Admin",
-      readTime: readTime,
       seo_title: postData.seo_title?.trim() || null,
       seo_description: postData.seo_description?.trim() || "",
       seo_keywords: postData.seo_keywords?.trim() || null,
@@ -321,9 +289,7 @@ export async function updateExistingPost(
       ? postData.tags.map((t) => String(t).trim()).filter(Boolean)
       : [];
 
-    const readTime = postData.readTime || (postData.content ? calculateReadTime(postData.content) : undefined);
-
-    const updateData: Record<string, any> = {
+    const updateData: TablesUpdate<"posts"> = {
       title: postData.title?.trim(),
       slug: finalSlug,
       content: postData.content?.trim(),
@@ -333,7 +299,6 @@ export async function updateExistingPost(
       status: status,
       featured: Boolean(postData.featured),
       author: postData.author || "Admin",
-      readTime: readTime,
       seo_title: postData.seo_title?.trim() || null,
       seo_description: postData.seo_description?.trim() || "",
       seo_keywords: postData.seo_keywords?.trim() || null,
@@ -343,13 +308,6 @@ export async function updateExistingPost(
     if (imageUrl) {
       updateData.image = imageUrl;
     }
-
-    // Clean undefined keys
-    Object.keys(updateData).forEach((k) => {
-      if (updateData[k] === undefined) {
-        delete updateData[k];
-      }
-    });
 
     const { data, error } = await supabase
       .from("posts")

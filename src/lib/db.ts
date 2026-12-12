@@ -1,5 +1,5 @@
 import { supabase } from "./supabase";
-import type { Article } from "@/types/post";
+import { PUBLIC_POST_STATUSES, type Article } from "@/types/post";
 import { categories, allTags } from "./constants";
 import { timeout } from "./config";
 
@@ -98,7 +98,8 @@ export async function getPublishedPosts(){
   const query = supabase
     .from("posts")
     .select("id, title, slug, image, category, publish_date, views, excerpt")
-    .eq("status", "published")
+    .in("status", PUBLIC_POST_STATUSES)
+    .or("deleted.is.null,deleted.is.false")
     .lte("publish_date", now)
     .order("publish_date", { ascending: false });
 
@@ -115,7 +116,8 @@ export async function getTrendingPosts(limit: number = 5) {
   const query = supabase
     .from("posts")
     .select("id, title, slug, image, category, publish_date, views, excerpt")
-    .eq("status", "published")
+    .in("status", PUBLIC_POST_STATUSES)
+    .or("deleted.is.null,deleted.is.false")
     .lte("publish_date", now)
     .order("views", { ascending: false })
     .limit(limit);
@@ -129,7 +131,8 @@ export async function getFeaturedPosts() {
   const query = supabase
     .from("posts")
     .select("id, title, slug, image, category, publish_date, views, excerpt")
-    .eq("status", "published")
+    .in("status", PUBLIC_POST_STATUSES)
+    .or("deleted.is.null,deleted.is.false")
     .eq("featured", true)
     .lte("publish_date", now)
     .order("publish_date", { ascending: false })
@@ -150,7 +153,8 @@ export async function getPostBySlug(slug: string) {
     .from("posts")
     .select("*")
     .eq("slug", slug)
-    .eq("status", "published")
+    .in("status", PUBLIC_POST_STATUSES)
+    .or("deleted.is.null,deleted.is.false")
     .lte("publish_date", now)
     .maybeSingle();
 
@@ -173,7 +177,8 @@ export async function getRelatedPosts(category: string, currentId: string, limit
   const query = supabase
     .from("posts")
     .select("id, title, slug, image, category, publish_date, views, excerpt")
-    .eq("status", "published")
+    .in("status", PUBLIC_POST_STATUSES)
+    .or("deleted.is.null,deleted.is.false")
     .eq("category", category)
     .lte("publish_date", now)
     .neq("id", currentId)
@@ -271,10 +276,10 @@ seo_description:
 postData.seo_description || "",
 
 publish_date:
-new Date(),
+new Date().toISOString(),
 
 created_at:
-new Date()
+new Date().toISOString()
 
 };
 

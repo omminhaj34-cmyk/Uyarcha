@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 import { GraduationCap, ArrowRight, Code, Cpu, Database, CheckCircle2 } from "lucide-react";
 import Layout from "@/components/Layout";
+import JobCard from "@/components/JobCard";
+import { usePublicJobs } from "@/hooks/useJobs";
 
 const tracks = [
   {
@@ -27,6 +29,8 @@ const tracks = [
 ];
 
 const Internship = () => {
+  const { data } = usePublicJobs();
+  const openings = data?.filter((job) => job.employment_type === "Internship") ?? [];
   return (
     <Layout>
       <div className="container py-12 md:py-16 animate-fade-in max-w-5xl min-h-[70vh]">
@@ -43,6 +47,11 @@ const Internship = () => {
             Gain practical, production-level development experience through guided tech tracks, hands-on mentorship, and portfolio-ready projects.
           </p>
         </div>
+
+        {openings.length > 0 && <section className="mb-12 space-y-4">
+          <h2 className="font-display text-2xl font-bold">Open internship listings</h2>
+          <div className="grid gap-4 md:grid-cols-2">{openings.map((job) => <JobCard key={job.id} job={job} />)}</div>
+        </section>}
 
         {/* Tracks Grid */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">

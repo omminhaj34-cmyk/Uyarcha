@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { JSDOM } from "jsdom";
-import { articlePath, publicPages, serializeJson, SITE_URL } from "../src/lib/seo";
+import { articlePath, pageAllowsAdSense, publicPages, serializeJson, SITE_URL } from "../src/lib/seo";
 import type { Article } from "../src/types/post";
 
 const dist = path.resolve("dist");
@@ -47,8 +47,11 @@ function readAdSenseConfig(template: string) {
     }
 
     const { startOffset, endOffset } = dom.nodeLocation(loader);
-    const privateTemplate = template.slice(0, startOffset) + template.slice(endOffset);
-    return { clientId, privateTemplate };
+    const adFreeTemplate = template.slice(0, startOffset) + template.slice(endOffset);
+    const privateTemplate = adFreeTemplate
+      .replace(/<script\b[^>]*src="https:\/\/www\.googletagmanager\.com\/gtag\/js[^"]*"[^>]*>\s*<\/script>/, "")
+      .replace(/<script data-uyarcha-analytics>[\s\S]*?<\/script>/, "");
+    return { clientId, privateTemplate, adFreeTemplate };
   } finally {
     dom.window.close();
   }
@@ -62,15 +65,18 @@ function pageFile(pathname: string) {
 async function prerender() {
   process.env.NODE_ENV ??= "production";
   const renderer: typeof import("../src/entry-prerender") = await import("../dist-ssr/entry-prerender.js");
-  const { loadPublishedPosts, createPageRenderer } = renderer;
-  const posts = await loadPublishedPosts();
+  const { loadPublishedPosts, loadStudyBuildSettings, createPageRenderer } = renderer;
+  const [posts, settings] = await Promise.all([loadPublishedPosts(), loadStudyBuildSettings()]);
   const staticPaths = Object.keys(publicPages);
   const articles = posts.map((post) => ({ pathname: postPath(post), post }));
   const pagePaths = [...staticPaths, ...articles.map(({ pathname }) => pathname)];
   if (new Set(pagePaths.map((url) => url.toLowerCase())).size !== pagePaths.length) {
     throw new Error("Multiple published pages resolve to the same output path.");
   }
-  const sitemapUrls = [...staticPaths, ...articles.filter(({ post }) => !post.canonicalSlug).map(({ pathname }) => pathname)];
+  const sitemapUrls = [
+    ...staticPaths.filter((pathname) => pathname !== "/notes/" || settings.notes_index_enabled),
+    ...articles.filter(({ post }) => !post.canonicalSlug).map(({ pathname }) => pathname),
+  ];
 
   if (process.argv.includes("--sitemap-only")) {
     writeSitemap(sitemapUrls);
@@ -79,13 +85,19 @@ async function prerender() {
   }
 
   const template = fs.readFileSync(path.join(dist, "index.html"), "utf8");
-  const { clientId, privateTemplate } = readAdSenseConfig(template);
-  const renderPage = await createPageRenderer(posts);
+  const { clientId, privateTemplate, adFreeTemplate } = readAdSenseConfig(template);
+  const renderPage = await createPageRenderer(posts, settings);
+  fs.writeFileSync(path.join(dist, "_notes-template"), template);
+  fs.writeFileSync(path.join(dist, "_build-settings.json"), JSON.stringify({
+    ads_enabled: settings.ads_enabled, notes_index_enabled: settings.notes_index_enabled,
+  }));
   const pages: Array<{ pathname: string; post?: Article; shell?: boolean; statusPage?: boolean }> = [
     ...staticPaths.map((pathname) => ({ pathname })),
     ...articles,
     { pathname: "/internships/" },
+    { pathname: "/search/" },
     { pathname: "/admin/", shell: true },
+    { pathname: "/admin/login/", shell: true },
     { pathname: "/404.html", statusPage: true },
   ];
   for (const { pathname, post, shell, statusPage } of pages) {
@@ -100,7 +112,7 @@ async function prerender() {
     const stateTag = state.queries.length
       ? '\n    <script type="application/json" id="prerender-state">' + serializeJson(state) + "</script>"
       : "";
-    const html = (shell || statusPage ? privateTemplate : template)
+    const html = (shell || statusPage ? privateTemplate : settings.ads_enabled && pageAllowsAdSense(pathname) ? template : adFreeTemplate)
       .replace("<title>Uyarcha</title>", () => head + accountMeta)
       .replace('<div id="root"></div>', () => root + stateTag);
 

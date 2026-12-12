@@ -6,6 +6,8 @@ const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')
 const TURNSTILE_SECRET_KEY = Deno.env.get('TURNSTILE_SECRET_KEY')
 const CONTACT_RECIPIENT_EMAIL =
   Deno.env.get('CONTACT_RECIPIENT_EMAIL') || 'uyarchatech@gmail.com'
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL')
+const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
 
 // Allowed origins for Uyarcha
 const ALLOWED_ORIGINS = [
@@ -13,6 +15,7 @@ const ALLOWED_ORIGINS = [
   'https://www.uyarcha.tech',
   'https://uyarcha.pages.dev',
   'https://594c4d9a.uyarcha.pages.dev',
+  ...(Deno.env.get('CMS_ALLOWED_ORIGINS') || '').split(',').map(origin => origin.trim()).filter(Boolean),
 ]
 
 // CORS configuration
@@ -21,7 +24,8 @@ function getCorsHeaders(req: Request) {
 
   const isAllowed =
     ALLOWED_ORIGINS.includes(origin) ||
-    origin.startsWith('http://localhost:')
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) ||
+    /^https:\/\/[a-z0-9-]+\.uyarcha\.pages\.dev$/.test(origin)
 
   return {
     'Access-Control-Allow-Origin': isAllowed
@@ -83,9 +87,36 @@ function escapeHtml(str: string): string {
     .replace(/'/g, '&#039;')
 }
 
+async function inboxRequest(method: 'POST' | 'PATCH', query: string, data: object) {
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return null
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/contact_messages${query}`, {
+      method,
+      headers: {
+        apikey: SUPABASE_SERVICE_ROLE_KEY,
+        Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+        'Content-Type': 'application/json',
+        Prefer: method === 'POST' ? 'return=representation' : 'return=minimal',
+      },
+      body: JSON.stringify(data),
+      signal: AbortSignal.timeout(4000),
+    })
+    if (!res.ok) console.error('Contact inbox request failed', res.status)
+    return res.ok && method === 'POST' ? (await res.json())[0]?.id ?? null : null
+  } catch {
+    console.error('Contact inbox connection failed')
+    return null
+  }
+}
+
 // Main Edge Function
 Deno.serve(async (req: Request) => {
   const corsHeaders = getCorsHeaders(req)
+  let savedId: string | null = null
+  const accepted = () => new Response(JSON.stringify({ success: true }), {
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    status: 200,
+  })
 
   // Handle CORS preflight request
   if (req.method === 'OPTIONS') {
@@ -378,9 +409,17 @@ Deno.serve(async (req: Request) => {
       )
     }
 
+    savedId = await inboxRequest('POST', '?select=id', {
+      name: name.trim(), email: email.trim(), subject: subject.trim(), message: message.trim(),
+    })
+
     // Verify Resend API key
     if (!RESEND_API_KEY) {
       console.error('RESEND_API_KEY is not set')
+      if (savedId) {
+        await inboxRequest('PATCH', `?id=eq.${savedId}`, { delivery: 'failed' })
+        return accepted()
+      }
 
       return new Response(
         JSON.stringify({
@@ -492,10 +531,12 @@ Deno.serve(async (req: Request) => {
     )
 
     const resData = await res.json()
+    if (savedId) await inboxRequest('PATCH', `?id=eq.${savedId}`, { delivery: res.ok ? 'sent' : 'failed' })
 
     // Handle Resend delivery failure
     if (!res.ok) {
-      console.error('Resend delivery failed:', resData)
+      console.error('Resend delivery failed', res.status)
+      if (savedId) return accepted()
 
       return new Response(
         JSON.stringify({
@@ -512,20 +553,12 @@ Deno.serve(async (req: Request) => {
       )
     }
 
-    // Successful response
-    return new Response(
-      JSON.stringify({
-        success: true,
-      }),
-      {
-        headers: {
-          ...corsHeaders,
-          'Content-Type': 'application/json',
-        },
-        status: 200,
-      }
-    )
+    return accepted()
   } catch (error: any) {
+    if (savedId) {
+      await inboxRequest('PATCH', `?id=eq.${savedId}`, { delivery: 'failed' })
+      return accepted()
+    }
     console.error(
       'Edge function handler error:',
       error.message

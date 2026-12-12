@@ -1,13 +1,14 @@
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import { Helmet } from "react-helmet-async";
 import { supabase } from "@/lib/supabase";
+import { CmsAccessContext, resolveCmsRole, type CmsAccess } from "@/lib/cmsAccess";
+import { useQueryClient } from "@tanstack/react-query";
 import Layout from "@/components/Layout";
 import { toast } from "sonner";
 import { ShieldCheck, Lock, Mail, Key, AlertCircle, Loader2, QrCode, LogOut, RefreshCw } from "lucide-react";
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
-  requiredRole?: string;
 }
 
 type AuthState =
@@ -33,9 +34,11 @@ const logAuthError = (stage: string, error?: any) => {
   console.error(`[AdminAuth] ${stage}`, error?.message || error || "");
 };
 
-const ProtectedRoute = ({ children, requiredRole = "admin" }: ProtectedRouteProps) => {
+const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
+  const queryClient = useQueryClient();
   const [authState, setAuthState] = useState<AuthState>("checking");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [access, setAccess] = useState<Omit<CmsAccess, "signOut"> | null>(null);
 
   // Login form state
   const [email, setEmail] = useState("");
@@ -58,7 +61,6 @@ const ProtectedRoute = ({ children, requiredRole = "admin" }: ProtectedRouteProp
 
   // Guards against concurrent / stale async operations
   const isMountedRef = useRef(true);
-  const verifyingRef = useRef(false);
   const isAccessDeniedRef = useRef(false);
   const authSeqRef = useRef(0);
 
@@ -85,6 +87,7 @@ const ProtectedRoute = ({ children, requiredRole = "admin" }: ProtectedRouteProp
       logAuthError("Error during sign out:", err);
     }
     if (isMountedRef.current) {
+      setAccess(null);
       setAuthState("unauthenticated");
       setErrorMessage(null);
       setMfaFactorId(null);
@@ -95,23 +98,18 @@ const ProtectedRoute = ({ children, requiredRole = "admin" }: ProtectedRouteProp
         toast.info(reason);
       }
     }
-  }, []);
+    queryClient.clear();
+  }, [queryClient]);
 
   // Check user role in public.profiles and evaluate MFA assurance level
-  const verifyAccessAndMfa = useCallback(async (userId: string, seq: number) => {
-    if (verifyingRef.current) {
-      logAuth("Verification already in progress, skipping duplicate call");
-      return;
-    }
-    verifyingRef.current = true;
-
+  const verifyAccessAndMfa = useCallback(async (userId: string, userEmail: string, seq: number) => {
     try {
       logAuth("Beginning role verification for userId:", userId);
 
       // 1. Fetch role strictly from public.profiles
       const { data: profile, error: profileErr } = await supabase
         .from("profiles")
-        .select("id, role")
+        .select("id, role, cms_role")
         .eq("id", userId)
         .maybeSingle();
 
@@ -120,68 +118,51 @@ const ProtectedRoute = ({ children, requiredRole = "admin" }: ProtectedRouteProp
       if (profileErr) {
         logAuthError("Profile query failed with error:", profileErr);
         isAccessDeniedRef.current = true;
-        setErrorMessage(
-          `Database authorization query failed: ${profileErr.message}. Verify that the public.profiles table exists and RLS policies allow SELECT for authenticated users.`
-        );
+        const migrationPending = (profileErr.code === "42703" || profileErr.code === "PGRST204") &&
+          profileErr.message.includes("cms_role");
+        setErrorMessage(migrationPending
+          ? "The CMS authorization migration needs to be applied before admin sign-in is available."
+          : "Supabase could not verify your CMS access. Contact a Super Admin if the problem persists.");
         setAuthState("access_denied");
         await supabase.auth.signOut();
         return;
       }
 
-      if (!profile) {
+      const role = resolveCmsRole(profile);
+      if (!role) {
         logAuthError("No public.profiles record found for user:", userId);
         isAccessDeniedRef.current = true;
         setErrorMessage(
-          "Access Denied: Your account authenticated successfully, but no administrator profile was found in public.profiles. An authorized database administrator must assign the 'admin' role in Supabase."
+          "Your account needs a CMS role. Ask a Super Admin to grant access."
         );
         setAuthState("access_denied");
         await supabase.auth.signOut();
         return;
       }
 
-      if (profile.role !== requiredRole) {
-        logAuthError("Role mismatch:", { actual: profile.role, required: requiredRole });
-        isAccessDeniedRef.current = true;
-        setErrorMessage(
-          `Access Denied: Your account role is '${profile.role || "unknown"}', but '${requiredRole}' privileges are required to access the Admin Portal.`
-        );
-        setAuthState("access_denied");
-        await supabase.auth.signOut();
-        return;
-      }
-
+      setAccess({ id: userId, email: userEmail, role });
       logAuth("Administrator authorization confirmed for user:", userId);
       isAccessDeniedRef.current = false;
       setErrorMessage(null);
 
       // 2. Multi-Factor Authentication (AAL2 Check)
-      let aalData: any = null;
-      try {
-        const res = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-        aalData = res.data;
-        logAuth("MFA Assurance Level:", aalData?.currentLevel);
-      } catch (e) {
-        logAuthError("AAL check skipped:", e);
-      }
-
-      let factorData: any = null;
-      try {
-        const res = await supabase.auth.mfa.listFactors();
-        factorData = res.data;
-      } catch (e) {
-        logAuthError("List factors error:", e);
-      }
+      const assurance = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (assurance.error) throw assurance.error;
+      const factors = await supabase.auth.mfa.listFactors();
+      if (factors.error) throw factors.error;
 
       if (!isMountedRef.current || seq !== authSeqRef.current) return;
 
-      const allFactors: any[] = factorData?.all || factorData?.totp || [];
-      const totpFactors = allFactors.filter((f: any) => f.factor_type === "totp" || !f.factor_type);
-      const verifiedFactors = totpFactors.filter((f: any) => f.status === "verified");
-      const unverifiedFactors = totpFactors.filter((f: any) => f.status === "unverified");
+      const totpFactors = factors.data.all.filter((factor) => factor.factor_type === "totp");
+      const verifiedFactors = totpFactors.filter((factor) => factor.status === "verified");
+      const unverifiedFactors = totpFactors.filter((factor) => factor.status === "unverified");
 
-      if (verifiedFactors && verifiedFactors.length > 0) {
+      if (verifiedFactors.length > 0) {
         // User has already enrolled and verified TOTP
-        if (aalData?.currentLevel === "aal2") {
+        if (assurance.data.currentLevel === "aal2") {
+          const confirmed = await supabase.rpc("cms_role");
+          if (!isMountedRef.current || seq !== authSeqRef.current) return;
+          if (confirmed.error || confirmed.data !== role) throw new Error("Supabase could not verify this CMS role.");
           logAuth("AAL2 already achieved. Access granted.");
           setAuthState("authenticated");
         } else {
@@ -244,12 +225,11 @@ const ProtectedRoute = ({ children, requiredRole = "admin" }: ProtectedRouteProp
         setAuthState("unauthenticated");
       }
     } finally {
-      verifyingRef.current = false;
       if (isMountedRef.current) {
         setIsSubmitting(false);
       }
     }
-  }, [requiredRole]);
+  }, []);
 
   // Session check and auth change listener
   useEffect(() => {
@@ -262,6 +242,9 @@ const ProtectedRoute = ({ children, requiredRole = "admin" }: ProtectedRouteProp
         if (!isMountedRef.current) return;
 
         if (event === "SIGNED_OUT" || !session) {
+          ++authSeqRef.current;
+          setAccess(null);
+          if (event === "SIGNED_OUT") queryClient.clear();
           if (isAccessDeniedRef.current) {
             logAuth("Preserving access_denied state after sign-out event");
             setAuthState("access_denied");
@@ -276,7 +259,8 @@ const ProtectedRoute = ({ children, requiredRole = "admin" }: ProtectedRouteProp
           event === "INITIAL_SESSION" ||
           event === "SIGNED_IN" ||
           event === "TOKEN_REFRESHED" ||
-          event === "USER_UPDATED"
+          event === "USER_UPDATED" ||
+          event === "MFA_CHALLENGE_VERIFIED"
         ) {
           const userId = session.user.id;
           const seq = ++authSeqRef.current;
@@ -287,7 +271,7 @@ const ProtectedRoute = ({ children, requiredRole = "admin" }: ProtectedRouteProp
               return;
             }
 
-            void verifyAccessAndMfa(userId, seq);
+            void verifyAccessAndMfa(userId, session.user.email ?? "", seq);
           }, 0);
         }
       }
@@ -315,11 +299,12 @@ const ProtectedRoute = ({ children, requiredRole = "admin" }: ProtectedRouteProp
       isMountedRef.current = false;
       subscription.unsubscribe();
     };
-  }, [verifyAccessAndMfa]);
+  }, [verifyAccessAndMfa, queryClient]);
 
   // Inactivity Auto Sign-Out (30 minutes)
   useEffect(() => {
     if (authState !== "authenticated") return;
+    lastActivityRef.current = Date.now();
 
     const resetActivity = () => {
       lastActivityRef.current = Date.now();
@@ -353,7 +338,7 @@ const ProtectedRoute = ({ children, requiredRole = "admin" }: ProtectedRouteProp
     logAuth("Submitting login form for:", cleanEmail);
 
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
+      const { error } = await supabase.auth.signInWithPassword({
         email: cleanEmail,
         password,
       });
@@ -398,10 +383,6 @@ const ProtectedRoute = ({ children, requiredRole = "admin" }: ProtectedRouteProp
       setFailedAttempts(0);
       setLockoutTimer(0);
 
-      if (data.user) {
-        const seq = ++authSeqRef.current;
-        await verifyAccessAndMfa(data.user.id, seq);
-      }
     } catch (err: any) {
       logAuthError("Unexpected login exception:", err);
       setErrorMessage(err.message || "An unexpected error occurred during sign in.");
@@ -438,7 +419,6 @@ const ProtectedRoute = ({ children, requiredRole = "admin" }: ProtectedRouteProp
 
       logAuth("MFA challenge verified successfully. Access granted.");
       toast.success("MFA authentication successful");
-      setAuthState("authenticated");
     } catch (err: any) {
       logAuthError("TOTP verification error:", err);
       setErrorMessage(err.message || "Invalid or expired verification code. Please try again.");
@@ -470,7 +450,6 @@ const ProtectedRoute = ({ children, requiredRole = "admin" }: ProtectedRouteProp
 
       logAuth("MFA factor successfully activated. Access granted.");
       toast.success("MFA TOTP successfully enrolled and activated!");
-      setAuthState("authenticated");
     } catch (err: any) {
       logAuthError("MFA enrollment verification error:", err);
       setErrorMessage(
@@ -554,12 +533,13 @@ const ProtectedRoute = ({ children, requiredRole = "admin" }: ProtectedRouteProp
 
             <form onSubmit={handleLoginSubmit} className="space-y-4">
               <div className="space-y-1">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                <label htmlFor="cms-login-email" className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                   Email Address
                 </label>
                 <div className="relative">
                   <Mail className="w-4 h-4 absolute left-3 top-3.5 text-muted-foreground" />
                   <input
+                    id="cms-login-email"
                     type="email"
                     value={email}
                     onChange={handleEmailChange}
@@ -573,12 +553,13 @@ const ProtectedRoute = ({ children, requiredRole = "admin" }: ProtectedRouteProp
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                <label htmlFor="cms-login-password" className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                   Password
                 </label>
                 <div className="relative">
                   <Lock className="w-4 h-4 absolute left-3 top-3.5 text-muted-foreground" />
                   <input
+                    id="cms-login-password"
                     type="password"
                     value={password}
                     onChange={handlePasswordChange}
@@ -655,6 +636,9 @@ const ProtectedRoute = ({ children, requiredRole = "admin" }: ProtectedRouteProp
               <div>
                 <input
                   type="text"
+                  aria-label="Authenticator code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
                   maxLength={6}
                   value={totpCode}
                   onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ""))}
@@ -752,6 +736,9 @@ const ProtectedRoute = ({ children, requiredRole = "admin" }: ProtectedRouteProp
                 </label>
                 <input
                   type="text"
+                  aria-label="Authenticator code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
                   maxLength={6}
                   value={totpCode}
                   onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ""))}
@@ -794,7 +781,7 @@ const ProtectedRoute = ({ children, requiredRole = "admin" }: ProtectedRouteProp
   }
 
   // 5. Authenticated & MFA AAL2 verified
-  return <>{children}</>;
+  return access ? <CmsAccessContext.Provider value={{ ...access, signOut: handleSignOut }}>{children}</CmsAccessContext.Provider> : null;
 };
 
 export default ProtectedRoute;

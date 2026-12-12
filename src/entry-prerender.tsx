@@ -12,6 +12,8 @@ import { preferredArticleSlugs } from "./lib/seo";
 import { isInvalid, supabase } from "./lib/supabase";
 import { getCertificates } from "./queries/getCertificates";
 import { getPublishedJobs } from "./queries/jobs";
+import { defaultStudySettings, type StudySettings } from "./lib/study";
+import { getStudyOptions, getStudySettings, studySettingsKey } from "./lib/studyApi";
 import {
   featuredPostsKey,
   homeTrendingKey,
@@ -22,8 +24,8 @@ import {
   relatedPostsKey,
   trendingSidebarPostsKey,
 } from "./queries/postKeys";
-import { ARTICLE_PROJECTION } from "./queries/posts";
-import type { Article } from "./types/post";
+import { withArticleByline } from "./queries/posts";
+import { PUBLIC_POST_STATUSES, type Article } from "./types/post";
 
 export async function loadPublishedPosts() {
   if (isInvalid) {
@@ -35,17 +37,17 @@ export async function loadPublishedPosts() {
   const now = new Date().toISOString();
 
   for (let start = 0; ; start += batchSize) {
-    const { data, error } = await supabase
+    const { data, error } = await withArticleByline((columns) => supabase
       .from("posts")
-      .select(ARTICLE_PROJECTION)
-      .eq("status", "published")
+      .select(columns)
+      .in("status", PUBLIC_POST_STATUSES)
       .or("deleted.is.null,deleted.is.false")
       .lte("publish_date", now)
       .order("publish_date", { ascending: false })
       .order("id")
       .range(start, start + batchSize - 1)
       .abortSignal(AbortSignal.timeout(15_000))
-      .returns<Article[]>();
+      .returns<Article[]>());
     if (error) throw new Error(`Could not load published articles: ${error.message}`);
     posts.push(...data);
     if (data.length < batchSize) break;
@@ -59,12 +61,17 @@ export async function loadPublishedPosts() {
   });
 }
 
-export async function createPageRenderer(posts: Article[]) {
+export async function loadStudyBuildSettings() {
+  return getStudySettings().catch(() => defaultStudySettings);
+}
+
+export async function createPageRenderer(posts: Article[], settings: StudySettings) {
   const dom = new JSDOM();
   configurePrerenderSanitizer(dom.window);
 
   const options = { signal: AbortSignal.timeout(15_000), strict: true };
   const [certificates, jobs] = await Promise.all([getCertificates(options), getPublishedJobs(options)]);
+  const universities = await getStudyOptions({}, "university").catch(() => null);
   const cards = posts.map(({ content, seo_description, seo_title, seo_keywords, canonicalSlug, ...card }) => card);
   const trending = [...cards].sort((first, second) => (second.views || 0) - (first.views || 0));
 
@@ -93,10 +100,15 @@ export async function createPageRenderer(posts: Article[]) {
       queryClient.setQueryData(postKey(post.slug), post);
       queryClient.setQueryData(relatedPostsKey(post.category, post.id), related.length ? related : otherPosts.slice(0, 3));
     }
-    if (pathname === "/jobs/") queryClient.setQueryData(["public-jobs"], jobs);
+    if (["/jobs/", "/internship/", "/internships/"].includes(pathname)) queryClient.setQueryData(["public-jobs"], jobs);
     if (pathname === "/certificates/") queryClient.setQueryData(["certificates"], certificates);
+    if (pathname === "/notes/") {
+      queryClient.setQueryData(studySettingsKey, settings);
+      // Publication can change between deployments. The static fallback carries only academic navigation.
+      if (universities) queryClient.setQueryData(["study-options", "university", {}], universities);
+    }
 
-    const isAdmin = pathname === "/admin/";
+    const isAdmin = pathname.startsWith("/admin/");
     const page = isAdmin ? undefined : await loadPage(pathname);
     const body = renderToString(
       <ErrorBoundary>

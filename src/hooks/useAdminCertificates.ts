@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getAdminCertificates } from "@/queries/getAdminCertificates";
 import { saveCertificate, deleteCertificate } from "@/mutations/certificateService";
 import { isOnline } from "@/lib/config";
+import { refreshCmsOverview } from "@/lib/cmsQueryKeys";
 import { toast } from "sonner";
 import type { Certificate } from "@/types/certificate";
 
@@ -27,6 +28,7 @@ export const useDeleteCertificate = () => {
   return useMutation<void, Error, string>({
     mutationFn: deleteCertificate,
     onSuccess: () => {
+      refreshCmsOverview(queryClient);
       queryClient.invalidateQueries({ queryKey: ["admin-certificates"] });
       queryClient.invalidateQueries({ queryKey: ["certificates"] });
       toast.success("Certificate deleted.");
@@ -62,6 +64,7 @@ export const useSaveCertificate = (
       toast.error("Save Failed", { description: err.message });
     },
     onSuccess: () => {
+      refreshCmsOverview(queryClient);
       queryClient.invalidateQueries({ queryKey: ["admin-certificates"] });
       queryClient.invalidateQueries({ queryKey: ["certificates"] });
       toast.success(

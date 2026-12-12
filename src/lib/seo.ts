@@ -34,6 +34,10 @@ export const publicPages = {
     title: "Technology Jobs and Careers | Uyarcha",
     description: "Browse technology roles and filter openings by work arrangement and employment type.",
   },
+  "/notes/": {
+    title: "Study Resources and KTU Notes | Uyarcha",
+    description: "Browse notes, previous question papers, textbooks, and syllabus resources by university, branch, semester, and subject.",
+  },
   "/internship/": {
     title: "Internships and Career Training | Uyarcha",
     description: "Learn about hands-on technical internships, mentoring, and career training at Uyarcha.",
@@ -46,6 +50,10 @@ export function directoryPath(pathname: string) {
 
 export function articlePath(slug: string) {
   return `/article/${encodeURIComponent(slug)}/`;
+}
+
+export function pageAllowsAdSense(pathname: string) {
+  return !/^\/(?:admin|jobs|internships?|notes\/resource|search)(?:\/|$)/i.test(pathname);
 }
 
 export function serializeJson(value: unknown) {

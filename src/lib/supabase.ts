@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import type { Database } from '@/types/database.generated'
 
 const rawUrl = import.meta.env.VITE_SUPABASE_URL || ""
 const rawKey = import.meta.env.VITE_SUPABASE_ANON_KEY || ""
@@ -14,7 +15,7 @@ if (isInvalid) {
 const safeUrl = isInvalid ? "https://placeholder-project.supabase.co" : rawUrl;
 const safeKey = isInvalid ? "placeholder-key" : rawKey;
 
-export const supabase = createClient(safeUrl, safeKey);
+export const supabase = createClient<Database>(safeUrl, safeKey);
 
 export const getImageUrl = (path: string | undefined, size?: "thumbnail" | "card" | "hero"): string => {
   if (!path) return ""

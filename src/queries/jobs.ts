@@ -10,6 +10,7 @@ export async function getPublishedJobs({ signal, strict = false }: { signal?: Ab
       .from("jobs")
       .select("*")
       .eq("status", "published")
+      .or(`published_at.is.null,published_at.lte.${new Date().toISOString()}`)
       .order("published_at", { ascending: false, nullsFirst: false });
     if (signal) query.abortSignal(signal);
     const { data, error } = await query;
