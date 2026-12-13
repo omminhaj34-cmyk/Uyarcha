@@ -83,6 +83,7 @@ begin
   resource_fields := case when drive_links then '{"external_url":"https://drive.google.com/file/d/CMS_Release_Drive_Fixture/view"}'::jsonb
     else jsonb_build_object('file_id', pdf_id) end;
   note_id := public.cms_save_note(jsonb_build_object('title', 'Secure systems release fixture',
+    'description', 'Study resource for secure systems', 'content', '<p>Secure systems study guide</p>',
     'slug', 'cms-release-fixture', 'subject_id', fixture_subject, 'primary_curriculum_id', placement,
     'category_id', category, 'distribution_rights', 'Disposable fixture') || resource_fields, array[placement], null);
   assert (public.cms_dashboard()->>'notes')::bigint = 1;

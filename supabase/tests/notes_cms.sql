@@ -46,7 +46,7 @@ begin
     values (pdf, 'notes-pdfs', file_path, 'test.pdf', 'application/pdf', 100, 'ac000000-0000-0000-0000-000000000003');
   insert into storage.objects (bucket_id, name) values ('notes-pdfs', file_path);
 
-  payload := jsonb_build_object('title', 'SQL test draft', 'slug', 'sql-test-draft', 'content', '<p>Graph theory</p>',
+  payload := jsonb_build_object('title', 'SQL test draft', 'slug', 'sql-test-draft', 'description', 'Graph theory resources', 'content', '<p>Graph theory</p>',
     'subject_id', subject, 'primary_curriculum_id', placement, 'module_id', module, 'category_id', category,
     'file_id', pdf, 'status', 'draft', 'distribution_rights', 'Synthetic integration test fixture', 'allow_download', false);
   if drive_links then payload := payload || '{"external_url":"https://drive.google.com/file/d/Notes_CMS_Regression/view"}'; end if;

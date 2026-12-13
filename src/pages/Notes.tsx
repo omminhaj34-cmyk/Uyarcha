@@ -57,7 +57,7 @@ function GroupedResources({ notes }: { notes: ResourceCardData[] }) {
   }
   return <div className="space-y-6">{[...groups].map(([label, entries]) => (
     <section key={label} className="space-y-3">
-      <h3 className="font-display text-xl font-bold">{label}</h3>
+      {label && <h3 className="font-display text-xl font-bold">{label}</h3>}
       <StudyCardGrid>{entries.map((note) => <StudyResourceCard key={note.id} note={note} />)}</StudyCardGrid>
     </section>
   ))}</div>;
@@ -130,7 +130,7 @@ function NotesBrowse({ pathFilters }: { pathFilters: StudyFilter }) {
             <div className="relative flex-1">
               <Search size={17} className="pointer-events-none absolute left-3 top-3 text-muted-foreground" aria-hidden="true" />
               <Input className="bg-background pl-9" type="search" maxLength={120} aria-label="Search study resources"
-                placeholder="Search by subject, code, or topic" value={draftSearch} onChange={(event) => setDraftSearch(event.target.value)} />
+                placeholder="Search notes by title, topic, or subject" value={draftSearch} onChange={(event) => setDraftSearch(event.target.value)} />
             </div>
             <Button type="submit">Search</Button>
           </form>
@@ -161,7 +161,7 @@ function NotesBrowse({ pathFilters }: { pathFilters: StudyFilter }) {
             {(hasScope || draftSearch || kind || module) && <Button asChild variant="ghost" size="sm"><Link to="/notes/" onClick={() => setDraftSearch("")}>Clear filters</Link></Button>}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-2xl font-bold">{search ? `Results for “${search}”` : "Study materials"}</h2>
+            <h2 className="font-display text-2xl font-bold">{search ? `Results for “${search}”` : hasScope || kind ? "Study materials" : "All Notes"}</h2>
             {search && <Link reloadDocument className="text-sm font-semibold underline hover:text-accent" to={searchHref(search, "all")}>Search all content</Link>}
           </div>
           {error ? (

@@ -19,6 +19,15 @@ const published = {
   published_at: "2026-12-12T00:00:00Z", updated_at: "2026-12-12T00:00:00Z",
 };
 
+const unclassified = {
+  ...published, id: "unclassified-note", slug: "unclassified-note", title: "Independent revision guide",
+  content: "<p>Review manifolds</p><script>untrusted()</script>", tags: ["revision"],
+  category_name: null, category_kind: null, subject_id: null, subject_code: null, subject_name: null, subject_slug: null,
+  university_slug: null, university_name: null, scheme_slug: null, scheme_name: null, course_slug: null, course_name: null,
+  branch_slug: null, branch_name: null, semester_number: null, module_number: null, author: null,
+  external_url: "https://drive.google.com/drive/folders/IndependentFixture",
+};
+
 function context(path: string): PagesContext {
   return {
     request: new Request(`https://uyarcha.tech${path}`),
@@ -41,11 +50,14 @@ function stubSupabase() {
     const url = new URL(input);
     if (url.pathname.endsWith("/site_settings")) return Response.json([defaultStudySettings]);
     if (url.pathname.endsWith("/public_notes") && url.searchParams.get("slug") === "eq.published-note") return Response.json([published]);
+    if (url.pathname.endsWith("/public_notes") && url.searchParams.get("slug") === "eq.unclassified-note") return Response.json([unclassified]);
     if (url.pathname.endsWith("/public_notes")) return Response.json([]);
-    if (url.pathname.endsWith("/study_resource_page")) return Response.json([published]);
+    if (url.pathname.endsWith("/study_resource_page")) return Response.json(url.searchParams.get("p_kind") ? [published] : [published, unclassified]);
     if (url.pathname.endsWith("/study_options")) return Response.json([]);
-    if (url.pathname.endsWith("/study_index")) return Response.json([{ path: "/notes/resource/published-note/", updated_at: published.updated_at }], {
-      headers: { "Content-Range": "0-0/1" },
+    if (url.pathname.endsWith("/study_index")) return Response.json([published, unclassified].map((note) => ({
+      path: `/notes/resource/${note.slug}/`, updated_at: note.updated_at,
+    })), {
+      headers: { "Content-Range": "0-1/2" },
     });
     throw new Error(`Unexpected test URL ${url.pathname}`);
   });
@@ -102,12 +114,32 @@ describe("Cloudflare Pages routes", () => {
     expect(document.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe("https://uyarcha.tech/notes/resource/published-note/");
     expect([...document.querySelectorAll('script[type="application/ld+json"]')].map((node) => JSON.parse(node.textContent)["@type"]))
       .toEqual(["LearningResource", "BreadcrumbList"]);
-    const link = [...document.querySelectorAll("a")].find((anchor) => anchor.textContent === "View Notes");
+    const link = [...document.querySelectorAll("a")].find((anchor) => anchor.textContent === "Open Resource");
     expect(link?.getAttribute("href")).toBe(published.external_url);
     expect(link?.getAttribute("target")).toBe("_blank");
     expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
     expect(document.querySelector('a[href$="/download/"]')).toBeNull();
     expect(document.querySelector("iframe")).toBeNull();
+    dom.window.close();
+  });
+
+  it("renders an unclassified note in All Notes and serves its detail and folder link", async () => {
+    const backend = stubSupabase();
+    const catalog = await notesPage(context("/notes/"));
+    expect(await catalog.text()).toContain('<a href="/notes/resource/unclassified-note/">Independent revision guide</a>');
+    const response = await notesPage(context("/notes/resource/unclassified-note/"));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-robots-tag")).toBeNull();
+    const dom = new JSDOM(await response.text());
+    const { document } = dom.window;
+    expect(document.title).toBe(unclassified.title);
+    expect(document.querySelector("article")?.textContent).toContain("Review manifolds");
+    expect(document.querySelector("article")?.textContent).not.toMatch(/null|undefined|untrusted\(\)| · /);
+    expect(document.querySelector('a[href="https://drive.google.com/drive/folders/IndependentFixture"]')?.getAttribute("target")).toBe("_blank");
+    const structured = JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent);
+    expect(structured).not.toHaveProperty("about");
+    expect(structured).not.toHaveProperty("learningResourceType");
+    expect(backend.mock.calls.map(([url]) => url).some((url) => url.searchParams.has("subject_id"))).toBe(false);
     dom.window.close();
   });
 
@@ -127,7 +159,7 @@ describe("Cloudflare Pages routes", () => {
     const response = await notesPage(context("/notes/?search=Graph+theory&kind=notes&module=1"));
     expect(response.status).toBe(200);
     expect(response.headers.get("x-robots-tag")).toBe("noindex");
-    expect(await response.text()).toContain("View Notes");
+    expect(await response.text()).toContain("Open Resource");
     const call = backend.mock.calls.map(([url]) => url).find((url) => url.pathname.endsWith("/study_resource_page"));
     expect(call?.searchParams.get("p_query")).toBe("Graph theory");
     expect(call?.searchParams.get("p_kind")).toBe("notes");
@@ -142,6 +174,7 @@ describe("Cloudflare Pages routes", () => {
     expect(xml).toContain("<loc>https://uyarcha.tech/</loc>");
     expect(xml).toContain("<loc>https://uyarcha.tech/notes/</loc>");
     expect(xml).toContain("<loc>https://uyarcha.tech/notes/resource/published-note/</loc>");
+    expect(xml).toContain("<loc>https://uyarcha.tech/notes/resource/unclassified-note/</loc>");
     expect(xml).not.toContain("/admin");
     const shell = await adminPage(context("/admin/notes/new"));
     expect(shell.status).toBe(200);

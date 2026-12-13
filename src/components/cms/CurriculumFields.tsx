@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { CmsField, cmsInput } from "@/components/cms/CmsControls";
-import { studyLevels, type StudyFilter } from "@/lib/study";
-import { getStudyOptions } from "@/lib/studyApi";
+import { CmsError, CmsField, cmsInput } from "@/components/cms/CmsControls";
+import { cmsCurriculumOptionsKey, getCmsCurriculumOptions, type CmsCurriculum, type CmsCurriculumOption } from "@/lib/cmsApi";
+import { studyLevels, type StudyLevel } from "@/lib/study";
+
+type ChangeCurriculum = (scope: CmsCurriculum, selected?: CmsCurriculumOption) => void;
 
 export default function CurriculumFields({ value, onChange, through = "subject" }: {
-  value: StudyFilter; onChange: (filters: StudyFilter) => void; through?: "subject" | "semester";
+  value: CmsCurriculum; onChange: ChangeCurriculum; through?: "subject" | "semester";
 }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -16,20 +18,38 @@ export default function CurriculumFields({ value, onChange, through = "subject" 
 }
 
 function CurriculumField({ value, onChange, level, index }: {
-  value: StudyFilter; onChange: (filters: StudyFilter) => void; level: keyof StudyFilter; index: number;
+  value: CmsCurriculum; onChange: ChangeCurriculum; level: StudyLevel; index: number;
 }) {
-  const parents = Object.fromEntries(studyLevels.slice(0, index).map((key) => [key, value[key]]));
-  const enabled = Object.values(parents).every(Boolean);
+  const subjectAtUniversity = level === "subject" && !value.semester;
+  const optionLevel = subjectAtUniversity ? "university_subject" : level;
+  const parent = subjectAtUniversity ? value.university : value[studyLevels[index - 1]];
+  const enabled = index === 0 || Boolean(parent);
   const query = useQuery({
-    queryKey: ["study-options", level, parents], queryFn: () => getStudyOptions(parents, level), enabled, retry: false,
+    queryKey: cmsCurriculumOptionsKey(optionLevel, parent),
+    queryFn: ({ signal }) => getCmsCurriculumOptions(optionLevel, parent, signal), enabled, retry: false,
   });
+  const options = query.data ?? [];
+
+  function change(id: string) {
+    const scope: CmsCurriculum = {};
+    for (const key of studyLevels.slice(0, index)) {
+      if (value[key]) scope[key] = value[key];
+    }
+    if (id) scope[level] = id;
+    onChange(scope, options.find((option) => option.id === id));
+  }
+
   return (
-    <CmsField label={level === "subject" ? "Subject name" : level[0].toUpperCase() + level.slice(1)}>
-      <select className={cmsInput} value={value[level] || ""} disabled={!enabled || !query.data?.length}
-        onChange={(event) => onChange({ ...parents, ...(event.target.value ? { [level]: event.target.value } : {}) })}>
-        <option value="">{query.isError ? "Options unavailable" : enabled && query.isPending ? "Loading…" : enabled && !query.data?.length ? "No entries available" : `Select ${level}`}</option>
-        {query.data?.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-      </select>
-    </CmsField>
+    <div className="min-w-0 space-y-2">
+      <CmsField label={level[0].toUpperCase() + level.slice(1)}>
+        <select className={cmsInput} value={value[level] || ""} disabled={!enabled || (!value[level] && options.length === 0)}
+          onChange={(event) => change(event.target.value)}>
+          <option value="">{query.isError ? "Options unavailable" : enabled && query.isPending ? "Loading…" : `No ${level}`}</option>
+          {value[level] && !options.some((item) => item.id === value[level]) && <option value={value[level]}>Current {level}</option>}
+          {options.map((item) => <option key={item.id} value={item.id}>{item.label}{item.code ? ` (${item.code})` : ""}</option>)}
+        </select>
+      </CmsField>
+      {query.error && <CmsError error={query.error} retry={() => query.refetch()} />}
+    </div>
   );
 }

@@ -29,18 +29,21 @@ function publicFrame(content: string) {
 
 function driveLink(note: Pick<ResourceCardData, "external_url">) {
   const url = normalizeDriveLink(note.external_url);
-  return url ? `<a class="inline-flex rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground" href="${esc(url)}" target="_blank" rel="noopener noreferrer">View Notes</a>`
+  return url ? `<a class="inline-flex rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open Resource</a>`
     : `<span class="text-sm text-muted-foreground">Google Drive link unavailable</span>`;
 }
 
 function resourceCards(notes: ResourceCardData[]) {
-  return `<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">${notes.map((note) => `<article class="rounded-xl border border-border bg-card p-5">
-    <p class="text-xs font-semibold text-muted-foreground">${esc(note.category_name)}${note.module_number ? ` · Module ${note.module_number}` : ""}</p>
+  return `<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">${notes.map((note) => {
+    const type = [note.category_name, note.module_number && `Module ${note.module_number}`].filter(Boolean).join(" · ");
+    return `<article class="rounded-xl border border-border bg-card p-5">
+    ${type ? `<p class="text-xs font-semibold text-muted-foreground">${esc(type)}</p>` : ""}
     <h3 class="mt-2 font-display text-lg font-bold"><a href="${resourcePath(note.slug)}">${esc(note.title)}</a></h3>
-    <p class="mt-1 text-sm text-muted-foreground">${esc(note.subject_code)}</p>
-    <p class="mt-2 text-sm text-muted-foreground">${esc(note.description)}</p>
+    ${note.subject_code ? `<p class="mt-1 text-sm text-muted-foreground">${esc(note.subject_code)}</p>` : ""}
+    ${note.description ? `<p class="mt-2 text-sm text-muted-foreground">${esc(note.description)}</p>` : ""}
     <p class="mt-3">${driveLink(note)}</p>
-  </article>`).join("")}</div>`;
+  </article>`;
+  }).join("")}</div>`;
 }
 
 async function page(context: PagesContext, props: {
@@ -100,22 +103,25 @@ async function resourcePage(context: PagesContext, slug: string, settings: Study
   if (!note) return unavailable(context, 404);
   const meta = studyResourceMeta(note);
   const crumbs = [...studyCrumbs(note, trackFilters(note)), { label: note.title, path: resourcePath(note.slug) }];
-  const { data: related } = await studyRead<ResourceCardData[]>(context.env, "public_notes", {
+  const related = note.subject_id ? (await studyRead<ResourceCardData[]>(context.env, "public_notes", {
     select: publicResourceColumns, subject_id: `eq.${note.subject_id}`, id: `neq.${note.id}`, order: "published_at.desc,id", limit: "3",
-  }).catch(() => ({ data: [] }));
-  const body = note.content
-    ? `<p class="max-w-3xl whitespace-pre-wrap">${esc(note.content.replace(/<\/(p|li|h[1-6]|blockquote)>/gi, "\n").replace(/<[^>]*>/g, " ").trim())}</p>` : "";
+  }).catch(() => ({ data: [] }))).data : [];
+  const plainText = note.content?.replace(/<(script|style|template|iframe|noscript|svg|math)\b[^>]*>[\s\S]*?<\/\1\s*>|<!--[\s\S]*?-->/gi, "")
+    .replace(/<\/(p|li|h[1-6]|blockquote)>/gi, "\n").replace(/<[^>]*>/g, " ").trim();
+  const body = plainText ? `<p class="max-w-3xl whitespace-pre-wrap">${esc(plainText)}</p>` : "";
+  const details = [note.subject_code, note.subject_name, note.category_name, note.module_number && `Module ${note.module_number}`,
+    note.exam_session, note.academic_year].filter(Boolean).join(" · ");
   const content = `${breadcrumbList(crumbs)}<article class="space-y-4">
-    <p class="text-sm font-semibold text-muted-foreground">${esc(note.subject_code)} · ${esc(note.category_name)}${note.module_number ? ` · Module ${note.module_number}` : ""}</p>
+    ${details ? `<p class="text-sm font-semibold text-muted-foreground">${esc(details)}</p>` : ""}
     <h1 class="font-display text-4xl font-bold sm:text-5xl">${esc(note.title)}</h1>
-    <p class="max-w-3xl text-lg text-muted-foreground">${esc(note.description)}</p>
+    ${note.description ? `<p class="max-w-3xl text-lg text-muted-foreground">${esc(note.description)}</p>` : ""}
     <div class="rounded-xl border border-border bg-card p-4">${driveLink(note)}</div>${body}</article>
     ${related.length ? `<section class="space-y-4"><h2 class="font-display text-2xl font-bold">Related study materials</h2>${resourceCards(related)}</section>` : ""}`;
   return page(context, { ...meta, content, crumbs, ads: false,
     noIndex: !note.allow_index || !settings.notes_index_enabled,
     structured: [{ "@context": "https://schema.org", "@type": "LearningResource", "name": note.title, "description": meta.description,
-      "url": new URL(meta.path, SITE_URL).href, "datePublished": note.published_at, "about": note.subject_name,
-      "learningResourceType": note.category_name, "isAccessibleForFree": true,
+      "url": new URL(meta.path, SITE_URL).href, "datePublished": note.published_at, "about": note.subject_name || undefined,
+      "learningResourceType": note.category_name || undefined, "isAccessibleForFree": true,
       ...(note.author ? { author: { "@type": "Person", name: note.author } } : {}) }],
   });
 }
@@ -146,13 +152,13 @@ async function browsePage(context: PagesContext, pathFilters: StudyFilter, url: 
       ${kind ? `<input type="hidden" name="kind" value="${esc(kind)}">` : ""}
       ${branch ? `<input type="hidden" name="branch" value="${esc(branch)}">` : ""}
       ${module ? `<input type="hidden" name="module" value="${module}">` : ""}
-      <input type="search" class="min-w-0 flex-1 rounded-md border border-border bg-card px-3 py-2" aria-label="Search subjects and notes" name="search" maxlength="120" value="${esc(search)}" placeholder="Search by subject, code, or topic">
+      <input type="search" class="min-w-0 flex-1 rounded-md border border-border bg-card px-3 py-2" aria-label="Search subjects and notes" name="search" maxlength="120" value="${esc(search)}" placeholder="Search notes by title, topic, or subject">
       <button type="submit" class="rounded-md bg-primary px-4 py-2 text-primary-foreground">Search</button>
     </form>
     ${next && options.length ? `<nav aria-label="Academic filters" class="flex flex-wrap gap-2">${options.map((item) => (
       `<a class="rounded-md border border-border px-3 py-2 text-sm font-semibold" href="${esc(studyPath({ ...filters, [next]: item.value }, search, kind))}">${esc(item.label)}</a>`
     )).join("")}</nav>` : ""}
-    <section class="space-y-3"><h2 class="font-display text-2xl font-bold">Study materials</h2>
+    <section class="space-y-3"><h2 class="font-display text-2xl font-bold">${scope || kind || search ? "Study materials" : "All Notes"}</h2>
       ${notes.length ? resourceCards(notes) : "<p>No matching study materials are listed here yet.</p>"}</section>`;
   return page(context, { title: scope ? `${heading} Study Resources | Uyarcha` : "Study Resources and KTU Notes | Uyarcha",
     description, path: studyPath(pathFilters), content, crumbs, noIndex: !settings.notes_index_enabled || Boolean(url.search), ads: settings.ads_enabled });

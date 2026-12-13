@@ -1,12 +1,12 @@
 # Notes CMS setup and deployment
 
-Use the [Drive Notes release guide](notes-drive-release.md) for the current editor and public workflow. The PDF workflow described in the original verification material is retained as historical context.
+Use the optional metadata guide for the current editor and rollout. [Current release guide](notes-optional-metadata-release.md) · [Original Drive rollout](notes-drive-release.md)
 
 ## Preview project
 
 1. Create or select an isolated Supabase project. Use a separate checkout for CLI linking if your current checkout is already linked to production.
 2. For a blank project, run [`legacy-posts.sql`](../supabase/preview/legacy-posts.sql) in its SQL Editor. The first historical migration expects the legacy `public.posts` table. A restored Uyarcha preview already has it.
-3. Link the CLI to the preview project and inspect the pending migrations. Apply the three historical migrations when they are pending, followed by the CMS profile authorization repair, four Notes migrations, search migration, CMS publication and activity migration, and the Drive Notes migration.
+3. Link the CLI to the preview project and inspect the pending migrations. Apply the three historical migrations when they are pending, followed by the CMS profile authorization repair, four Notes migrations, search migration, CMS publication and activity migration, the Drive Notes migration, and the optional metadata, slug, and publication validation migrations.
 
 ```powershell
 supabase link --project-ref PREVIEW_PROJECT_REF

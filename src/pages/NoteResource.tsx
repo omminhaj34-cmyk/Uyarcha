@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { trackPortalEvent } from "@/lib/portalAnalytics";
 import { sanitizeArticleContent } from "@/lib/sanitize";
 import { SITE_URL } from "@/lib/seo";
-import { publicStudyStaleTime, resourcePath, studyCrumbs, studyResourceMeta, studySlug, trackFilters, type StudyResource } from "@/lib/study";
+import { publicStudyStaleTime, resourcePath, studyCrumbs, studyLevels, studyResourceMeta, studySlug, trackFilters, type StudyResource } from "@/lib/study";
 import { getRelatedStudyResources, getStudyResource, getStudySettings, studySettingsKey } from "@/lib/studyApi";
 import NotFound from "@/pages/NotFound";
 
@@ -19,32 +19,36 @@ function NoteContent({ note }: { note: StudyResource }) {
   const related = useQuery({
     queryKey: ["study-related", note.subject_id, note.id],
     queryFn: ({ signal }) => getRelatedStudyResources(note.subject_id, note.id, signal),
+    enabled: Boolean(note.subject_id),
     staleTime: publicStudyStaleTime,
     retry: false,
   });
   const { id, category_kind } = note;
+  const category = category_kind ? { resource_type: category_kind } : {};
   useEffect(() => {
-    trackPortalEvent("note_view", { resource_type: category_kind }, id);
+    trackPortalEvent("note_view", category_kind ? { resource_type: category_kind } : {}, id);
   }, [id, category_kind]);
 
   const trail = studyCrumbs(note, trackFilters(note));
   const breadcrumbs = [...trail, { label: note.title, path: resourcePath(note.slug) }];
   const share = `https://wa.me/?text=${encodeURIComponent(`${note.title} — ${SITE_URL}${resourcePath(note.slug)}`)}`;
   const details = [note.category_name, note.module_number ? `Module ${note.module_number}` : undefined, note.exam_session, note.academic_year].filter(Boolean);
+  const subject = [note.subject_code, note.subject_name].filter(Boolean).join(" · ");
+  const subjectPath = trail.length === studyLevels.length + 1 ? trail.at(-1).path : undefined;
 
   return (
     <Layout>
       <Seo {...studyResourceMeta(note)} breadcrumbs={breadcrumbs} noIndex={!note.allow_index || settings.data?.notes_index_enabled === false}
-        resource={{ datePublished: note.published_at, subject: note.subject_name, category: note.category_name, author: note.author }} />
+        resource={{ datePublished: note.published_at, subject: note.subject_name ?? undefined, category: note.category_name ?? undefined, author: note.author ?? undefined }} />
       <div className="container max-w-5xl space-y-8 py-8 sm:py-10">
         <StudyBreadcrumbs items={breadcrumbs} />
         <article className="space-y-6">
           <header className="space-y-4">
-            <Link to={trail.at(-1).path} className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-accent">
-              <FileText size={16} aria-hidden="true" /> {note.subject_code} · {note.subject_name}
-            </Link>
+            {subject && <p className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+              <FileText size={16} aria-hidden="true" /> {subjectPath ? <Link to={subjectPath} className="hover:text-accent">{subject}</Link> : subject}
+            </p>}
             <h1 className="font-display text-4xl font-bold tracking-tight sm:text-5xl">{note.title}</h1>
-            <p className="text-sm font-semibold text-muted-foreground">{details.join(" · ")}</p>
+            {details.length > 0 && <p className="text-sm font-semibold text-muted-foreground">{details.join(" · ")}</p>}
             {note.description && <p className="max-w-3xl text-lg text-muted-foreground">{note.description}</p>}
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted-foreground">
               {note.author && <span>By {note.author}</span>}
@@ -54,7 +58,7 @@ function NoteContent({ note }: { note: StudyResource }) {
           <section aria-label="Resource links" className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5">
             <DriveResourceLink note={note} source="resource" />
             <Button asChild variant="outline">
-              <a href={share} target="_blank" rel="noopener noreferrer" onClick={() => trackPortalEvent("resource_share", { method: "whatsapp", resource_type: category_kind }, note.id)}>
+              <a href={share} target="_blank" rel="noopener noreferrer" onClick={() => trackPortalEvent("resource_share", { method: "whatsapp", ...category }, note.id)}>
                 <MessageCircle size={16} className="mr-2" aria-hidden="true" /> WhatsApp
               </a>
             </Button>
@@ -64,7 +68,7 @@ function NoteContent({ note }: { note: StudyResource }) {
             {note.tags.map((tag) => <li key={tag}><Link to={`/notes/?search=${encodeURIComponent(tag)}`} className="rounded-full border px-3 py-1 text-sm hover:text-accent">{tag}</Link></li>)}
           </ul>}
         </article>
-        {(related.isPending || related.data?.length > 0) && (
+        {note.subject_id && (related.isPending || related.data?.length > 0) && (
           <section className="space-y-4">
             <h2 className="font-display text-2xl font-bold">Related study materials</h2>
             {related.isPending ? <StudySkeletons />

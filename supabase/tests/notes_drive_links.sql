@@ -66,6 +66,7 @@ begin
   insert into public.note_curricula (note_id,curriculum_subject_id,subject_id) values (legacy_note,first_placement,fixture_subject);
 
   note_payload := jsonb_build_object('title','Calc textbook fixture','slug','drive-calculus-fixture','description','Partial search fixture',
+    'content','<p>Calculus textbook material</p>',
     'subject_id',fixture_subject,'primary_curriculum_id',first_placement,'category_id',fixture_category,'module_id',fixture_module,
     'distribution_rights','Fixture rights','external_url','https://drive.google.com/open?id=Drive_Notes_Fixture_01&resourcekey=0-NotesFixture&usp=sharing',
     'file_id',legacy_file,'status','draft');

@@ -1,5 +1,7 @@
 # Drive links for Uyarcha Notes
 
+This page records the original Drive rollout. The current editor and release commands are in the optional metadata guide. [Optional metadata for Uyarcha Notes](notes-optional-metadata-release.md)
+
 ## Editorial and public workflow
 
 Create a resource in **Administration → Notes → Add note**. Choose its university, scheme, course, branch, semester and subject. The selected subject supplies its code. Choose a module and resource type, then enter the title, description and Google Drive URL. The editor supports Notes, Previous Year Question Papers, Syllabus, Textbooks, Important Questions and Revision Notes. Existing custom categories remain available.

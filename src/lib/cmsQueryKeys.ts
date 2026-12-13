@@ -13,3 +13,9 @@ export function refreshNoteLists(client: QueryClient) {
     void client.invalidateQueries({ queryKey: [key] });
   }
 }
+
+export function refreshCurriculum(client: QueryClient) {
+  for (const key of ["cms-curriculum-options", "cms-academic", "cms-academic-options", "cms-subject-curricula", "study-options", "study-scope"]) {
+    void client.invalidateQueries({ queryKey: [key] });
+  }
+}

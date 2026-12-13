@@ -68,6 +68,13 @@ export type Database = {
             foreignKeyName: "branches_course_id_fkey";
             columns: ["course_id"];
             isOneToOne: false;
+            referencedRelation: "cms_notes_with_context";
+            referencedColumns: ["course_id"];
+          },
+          {
+            foreignKeyName: "branches_course_id_fkey";
+            columns: ["course_id"];
+            isOneToOne: false;
             referencedRelation: "courses";
             referencedColumns: ["id"];
           },
@@ -197,6 +204,13 @@ export type Database = {
             foreignKeyName: "courses_scheme_id_fkey";
             columns: ["scheme_id"];
             isOneToOne: false;
+            referencedRelation: "cms_notes_with_context";
+            referencedColumns: ["scheme_id"];
+          },
+          {
+            foreignKeyName: "courses_scheme_id_fkey";
+            columns: ["scheme_id"];
+            isOneToOne: false;
             referencedRelation: "schemes";
             referencedColumns: ["id"];
           },
@@ -233,6 +247,13 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "curriculum_subjects_semester_id_fkey";
+            columns: ["semester_id"];
+            isOneToOne: false;
+            referencedRelation: "cms_notes_with_context";
+            referencedColumns: ["semester_id"];
+          },
           {
             foreignKeyName: "curriculum_subjects_semester_id_fkey";
             columns: ["semester_id"];
@@ -529,19 +550,21 @@ export type Database = {
       };
       notes: {
         Row: {
-          academic_year: string;
+          academic_year: string | null;
           allow_download: boolean;
           allow_index: boolean;
-          author: string;
-          canonical_url: string;
-          category_id: string;
+          author: string | null;
+          branch_id: string | null;
+          canonical_url: string | null;
+          category_id: string | null;
           content: string;
+          course_id: string | null;
           created_at: string;
           created_by: string | null;
           description: string;
-          distribution_rights: string;
+          distribution_rights: string | null;
           download_count: number;
-          exam_session: string;
+          exam_session: string | null;
           external_url: string | null;
           file_id: string | null;
           file_path: string | null;
@@ -549,39 +572,44 @@ export type Database = {
           id: string;
           is_featured: boolean;
           module_id: string | null;
-          og_image: string;
-          primary_curriculum_id: string;
+          og_image: string | null;
+          primary_curriculum_id: string | null;
           published_at: string | null;
           review_requested_at: string | null;
+          scheme_id: string | null;
           search_document: unknown;
-          seo_description: string;
-          seo_title: string;
+          semester_id: string | null;
+          seo_description: string | null;
+          seo_title: string | null;
           slug: string;
-          source: string;
+          source: string | null;
           status: string;
-          subject_id: string;
+          subject_id: string | null;
           tags: string[];
           thumbnail_id: string | null;
           thumbnail_path: string | null;
           title: string;
+          university_id: string | null;
           updated_at: string;
           view_count: number;
         };
         ComputedFields: never;
         Insert: {
-          academic_year?: string;
+          academic_year?: string | null;
           allow_download?: boolean;
           allow_index?: boolean;
-          author?: string;
-          canonical_url?: string;
-          category_id: string;
+          author?: string | null;
+          branch_id?: string | null;
+          canonical_url?: string | null;
+          category_id?: string | null;
           content?: string;
+          course_id?: string | null;
           created_at?: string;
           created_by?: string | null;
           description?: string;
-          distribution_rights?: string;
+          distribution_rights?: string | null;
           download_count?: number;
-          exam_session?: string;
+          exam_session?: string | null;
           external_url?: string | null;
           file_id?: string | null;
           file_path?: string | null;
@@ -589,38 +617,43 @@ export type Database = {
           id?: string;
           is_featured?: boolean;
           module_id?: string | null;
-          og_image?: string;
-          primary_curriculum_id: string;
+          og_image?: string | null;
+          primary_curriculum_id?: string | null;
           published_at?: string | null;
           review_requested_at?: string | null;
+          scheme_id?: string | null;
           search_document?: unknown;
-          seo_description?: string;
-          seo_title?: string;
+          semester_id?: string | null;
+          seo_description?: string | null;
+          seo_title?: string | null;
           slug: string;
-          source?: string;
+          source?: string | null;
           status?: string;
-          subject_id: string;
+          subject_id?: string | null;
           tags?: string[];
           thumbnail_id?: string | null;
           thumbnail_path?: string | null;
           title: string;
+          university_id?: string | null;
           updated_at?: string;
           view_count?: number;
         };
         Update: {
-          academic_year?: string;
+          academic_year?: string | null;
           allow_download?: boolean;
           allow_index?: boolean;
-          author?: string;
-          canonical_url?: string;
-          category_id?: string;
+          author?: string | null;
+          branch_id?: string | null;
+          canonical_url?: string | null;
+          category_id?: string | null;
           content?: string;
+          course_id?: string | null;
           created_at?: string;
           created_by?: string | null;
           description?: string;
-          distribution_rights?: string;
+          distribution_rights?: string | null;
           download_count?: number;
-          exam_session?: string;
+          exam_session?: string | null;
           external_url?: string | null;
           file_id?: string | null;
           file_path?: string | null;
@@ -628,31 +661,76 @@ export type Database = {
           id?: string;
           is_featured?: boolean;
           module_id?: string | null;
-          og_image?: string;
-          primary_curriculum_id?: string;
+          og_image?: string | null;
+          primary_curriculum_id?: string | null;
           published_at?: string | null;
           review_requested_at?: string | null;
+          scheme_id?: string | null;
           search_document?: unknown;
-          seo_description?: string;
-          seo_title?: string;
+          semester_id?: string | null;
+          seo_description?: string | null;
+          seo_title?: string | null;
           slug?: string;
-          source?: string;
+          source?: string | null;
           status?: string;
-          subject_id?: string;
+          subject_id?: string | null;
           tags?: string[];
           thumbnail_id?: string | null;
           thumbnail_path?: string | null;
           title?: string;
+          university_id?: string | null;
           updated_at?: string;
           view_count?: number;
         };
         Relationships: [
+          {
+            foreignKeyName: "notes_branch_id_fkey";
+            columns: ["branch_id"];
+            isOneToOne: false;
+            referencedRelation: "branches";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "notes_branch_id_fkey";
+            columns: ["branch_id"];
+            isOneToOne: false;
+            referencedRelation: "cms_notes_with_context";
+            referencedColumns: ["branch_id"];
+          },
+          {
+            foreignKeyName: "notes_branch_id_fkey";
+            columns: ["branch_id"];
+            isOneToOne: false;
+            referencedRelation: "study_catalog";
+            referencedColumns: ["branch_id"];
+          },
           {
             foreignKeyName: "notes_category_id_fkey";
             columns: ["category_id"];
             isOneToOne: false;
             referencedRelation: "note_categories";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "notes_course_id_fkey";
+            columns: ["course_id"];
+            isOneToOne: false;
+            referencedRelation: "cms_notes_with_context";
+            referencedColumns: ["course_id"];
+          },
+          {
+            foreignKeyName: "notes_course_id_fkey";
+            columns: ["course_id"];
+            isOneToOne: false;
+            referencedRelation: "courses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "notes_course_id_fkey";
+            columns: ["course_id"];
+            isOneToOne: false;
+            referencedRelation: "study_catalog";
+            referencedColumns: ["course_id"];
           },
           {
             foreignKeyName: "notes_file_id_fkey";
@@ -676,6 +754,48 @@ export type Database = {
             referencedColumns: ["id", "subject_id"];
           },
           {
+            foreignKeyName: "notes_scheme_id_fkey";
+            columns: ["scheme_id"];
+            isOneToOne: false;
+            referencedRelation: "cms_notes_with_context";
+            referencedColumns: ["scheme_id"];
+          },
+          {
+            foreignKeyName: "notes_scheme_id_fkey";
+            columns: ["scheme_id"];
+            isOneToOne: false;
+            referencedRelation: "schemes";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "notes_scheme_id_fkey";
+            columns: ["scheme_id"];
+            isOneToOne: false;
+            referencedRelation: "study_catalog";
+            referencedColumns: ["scheme_id"];
+          },
+          {
+            foreignKeyName: "notes_semester_id_fkey";
+            columns: ["semester_id"];
+            isOneToOne: false;
+            referencedRelation: "cms_notes_with_context";
+            referencedColumns: ["semester_id"];
+          },
+          {
+            foreignKeyName: "notes_semester_id_fkey";
+            columns: ["semester_id"];
+            isOneToOne: false;
+            referencedRelation: "semesters";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "notes_semester_id_fkey";
+            columns: ["semester_id"];
+            isOneToOne: false;
+            referencedRelation: "study_catalog";
+            referencedColumns: ["semester_id"];
+          },
+          {
             foreignKeyName: "notes_subject_id_fkey";
             columns: ["subject_id"];
             isOneToOne: false;
@@ -694,6 +814,27 @@ export type Database = {
             columns: ["thumbnail_id"];
             isOneToOne: false;
             referencedRelation: "media_files";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "notes_university_id_fkey";
+            columns: ["university_id"];
+            isOneToOne: false;
+            referencedRelation: "cms_notes_with_context";
+            referencedColumns: ["university_id"];
+          },
+          {
+            foreignKeyName: "notes_university_id_fkey";
+            columns: ["university_id"];
+            isOneToOne: false;
+            referencedRelation: "study_catalog";
+            referencedColumns: ["university_id"];
+          },
+          {
+            foreignKeyName: "notes_university_id_fkey";
+            columns: ["university_id"];
+            isOneToOne: false;
+            referencedRelation: "universities";
             referencedColumns: ["id"];
           },
         ];
@@ -815,6 +956,13 @@ export type Database = {
             foreignKeyName: "schemes_university_id_fkey";
             columns: ["university_id"];
             isOneToOne: false;
+            referencedRelation: "cms_notes_with_context";
+            referencedColumns: ["university_id"];
+          },
+          {
+            foreignKeyName: "schemes_university_id_fkey";
+            columns: ["university_id"];
+            isOneToOne: false;
             referencedRelation: "study_catalog";
             referencedColumns: ["university_id"];
           },
@@ -857,6 +1005,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "branches";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "semesters_branch_id_fkey";
+            columns: ["branch_id"];
+            isOneToOne: false;
+            referencedRelation: "cms_notes_with_context";
+            referencedColumns: ["branch_id"];
           },
           {
             foreignKeyName: "semesters_branch_id_fkey";
@@ -935,6 +1090,13 @@ export type Database = {
             foreignKeyName: "subjects_university_id_fkey";
             columns: ["university_id"];
             isOneToOne: false;
+            referencedRelation: "cms_notes_with_context";
+            referencedColumns: ["university_id"];
+          },
+          {
+            foreignKeyName: "subjects_university_id_fkey";
+            columns: ["university_id"];
+            isOneToOne: false;
             referencedRelation: "study_catalog";
             referencedColumns: ["university_id"];
           },
@@ -979,31 +1141,50 @@ export type Database = {
     Views: {
       cms_notes_with_context: {
         Row: {
+          academic_year: string | null;
+          allow_index: boolean;
+          author: string | null;
+          branch_id: string | null;
           branch_name: string | null;
-          category_id: string;
-          category_name: string;
+          canonical_url: string | null;
+          category_id: string | null;
+          category_name: string | null;
+          content: string;
+          course_id: string | null;
           created_at: string;
           created_by: string | null;
           description: string;
+          distribution_rights: string | null;
           download_count: number;
+          exam_session: string | null;
           external_url: string | null;
           file_id: string | null;
           file_path: string | null;
           file_size: number | null;
           id: string;
+          is_featured: boolean;
           module_id: string | null;
           module_number: number | null;
-          primary_curriculum_id: string;
+          og_image: string | null;
+          placements: string[] | null;
+          primary_curriculum_id: string | null;
           published_at: string | null;
           review_requested_at: string | null;
+          scheme_id: string | null;
           scheme_name: string | null;
+          semester_id: string | null;
           semester_number: number | null;
+          seo_description: string | null;
+          seo_title: string | null;
           slug: string | null;
+          source: string | null;
           status: string;
           subject_code: string | null;
-          subject_id: string;
+          subject_id: string | null;
+          tags: string[];
           title: string;
-          university_name: string;
+          university_id: string | null;
+          university_name: string | null;
           updated_at: string;
           view_count: number;
         };
@@ -1055,22 +1236,22 @@ export type Database = {
       };
       public_notes: {
         Row: {
-          academic_year: string;
+          academic_year: string | null;
           allow_download: boolean | null;
           allow_index: boolean;
-          author: string;
+          author: string | null;
           branch_name: string | null;
           branch_slug: string | null;
-          canonical_url: string;
-          category_id: string;
-          category_kind: string;
-          category_name: string;
+          canonical_url: string | null;
+          category_id: string | null;
+          category_kind: string | null;
+          category_name: string | null;
           content: string;
           course_name: string | null;
           course_slug: string | null;
           description: string;
           download_count: number;
-          exam_session: string;
+          exam_session: string | null;
           external_url: string | null;
           file_size: number | null;
           has_thumbnail: boolean | null;
@@ -1078,22 +1259,22 @@ export type Database = {
           is_featured: boolean;
           module_name: string | null;
           module_number: number | null;
-          og_image: string;
-          primary_curriculum_id: string;
+          og_image: string | null;
+          primary_curriculum_id: string | null;
           published_at: string | null;
           scheme_name: string | null;
           scheme_slug: string | null;
           semester_number: number | null;
-          seo_description: string;
-          seo_title: string;
+          seo_description: string | null;
+          seo_title: string | null;
           slug: string | null;
           subject_code: string | null;
-          subject_id: string;
+          subject_id: string | null;
           subject_name: string | null;
           subject_slug: string | null;
           tags: string[];
           title: string;
-          university_name: string;
+          university_name: string | null;
           university_slug: string | null;
           updated_at: string;
           view_count: number;
@@ -1175,6 +1356,21 @@ export type Database = {
           label: string;
         }[];
       };
+      cms_add_note_subject: {
+        Args: {
+          p_code?: string;
+          p_name?: string;
+          p_semester?: string;
+          p_subject?: string;
+          p_university: string;
+        };
+        Returns: {
+          code: string;
+          curriculum_id: string;
+          id: string;
+          label: string;
+        }[];
+      };
       cms_analytics: { Args: Record<PropertyKey, never>; Returns: Json };
       cms_can_edit: { Args: Record<PropertyKey, never>; Returns: boolean };
       cms_claim_media: {
@@ -1197,16 +1393,27 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      cms_curriculum_options: {
+        Args: { p_level: string; p_parent?: string };
+        Returns: {
+          code: string;
+          curriculum_id: string;
+          id: string;
+          label: string;
+        }[];
+      };
       cms_dashboard: { Args: Record<PropertyKey, never>; Returns: Json };
       cms_finish_media_removal: { Args: { p_actor: string; p_id: string }; Returns: undefined };
       cms_media_usage: { Args: Record<PropertyKey, never>; Returns: Json };
       cms_note_action: { Args: { p_action: string; p_ids: string[] }; Returns: string[] };
+      cms_note_text: { Args: { p_html: string }; Returns: string };
       cms_role: { Args: Record<PropertyKey, never>; Returns: string };
       cms_save_note: {
-        Args: { p_curricula: string[]; p_expected?: string; p_note: Json };
+        Args: { p_curricula?: string[]; p_expected?: string; p_note: Json };
         Returns: string;
       };
       cms_set_role: { Args: { p_id: string; p_role: string }; Returns: undefined };
+      cms_slug_from_title: { Args: { p_fallback: string; p_title: string }; Returns: string };
       cms_storage_read: { Args: { p_bucket: string; p_path: string }; Returns: boolean };
       cms_users: {
         Args: { p_offset: number; p_search: string };
@@ -1216,6 +1423,10 @@ export type Database = {
           email: string;
           id: string;
         }[];
+      };
+      cms_validate_note_content: {
+        Args: { p_content: string; p_description: string; p_link: string; p_title: string };
+        Returns: undefined;
       };
       global_search: {
         Args: {
@@ -1289,22 +1500,22 @@ export type Database = {
           p_query: string;
         };
         Returns: {
-          academic_year: string;
+          academic_year: string | null;
           allow_download: boolean | null;
           allow_index: boolean;
-          author: string;
+          author: string | null;
           branch_name: string | null;
           branch_slug: string | null;
-          canonical_url: string;
-          category_id: string;
-          category_kind: string;
-          category_name: string;
+          canonical_url: string | null;
+          category_id: string | null;
+          category_kind: string | null;
+          category_name: string | null;
           content: string;
           course_name: string | null;
           course_slug: string | null;
           description: string;
           download_count: number;
-          exam_session: string;
+          exam_session: string | null;
           external_url: string | null;
           file_size: number | null;
           has_thumbnail: boolean | null;
@@ -1312,22 +1523,22 @@ export type Database = {
           is_featured: boolean;
           module_name: string | null;
           module_number: number | null;
-          og_image: string;
-          primary_curriculum_id: string;
+          og_image: string | null;
+          primary_curriculum_id: string | null;
           published_at: string | null;
           scheme_name: string | null;
           scheme_slug: string | null;
           semester_number: number | null;
-          seo_description: string;
-          seo_title: string;
+          seo_description: string | null;
+          seo_title: string | null;
           slug: string | null;
           subject_code: string | null;
-          subject_id: string;
+          subject_id: string | null;
           subject_name: string | null;
           subject_slug: string | null;
           tags: string[];
           title: string;
-          university_name: string;
+          university_name: string | null;
           university_slug: string | null;
           updated_at: string;
           view_count: number;
@@ -1342,22 +1553,22 @@ export type Database = {
       study_resources: {
         Args: { p_curriculum: string; p_kind: string; p_query: string };
         Returns: {
-          academic_year: string;
+          academic_year: string | null;
           allow_download: boolean | null;
           allow_index: boolean;
-          author: string;
+          author: string | null;
           branch_name: string | null;
           branch_slug: string | null;
-          canonical_url: string;
-          category_id: string;
-          category_kind: string;
-          category_name: string;
+          canonical_url: string | null;
+          category_id: string | null;
+          category_kind: string | null;
+          category_name: string | null;
           content: string;
           course_name: string | null;
           course_slug: string | null;
           description: string;
           download_count: number;
-          exam_session: string;
+          exam_session: string | null;
           external_url: string | null;
           file_size: number | null;
           has_thumbnail: boolean | null;
@@ -1365,22 +1576,22 @@ export type Database = {
           is_featured: boolean;
           module_name: string | null;
           module_number: number | null;
-          og_image: string;
-          primary_curriculum_id: string;
+          og_image: string | null;
+          primary_curriculum_id: string | null;
           published_at: string | null;
           scheme_name: string | null;
           scheme_slug: string | null;
           semester_number: number | null;
-          seo_description: string;
-          seo_title: string;
+          seo_description: string | null;
+          seo_title: string | null;
           slug: string | null;
           subject_code: string | null;
-          subject_id: string;
+          subject_id: string | null;
           subject_name: string | null;
           subject_slug: string | null;
           tags: string[];
           title: string;
-          university_name: string;
+          university_name: string | null;
           university_slug: string | null;
           updated_at: string;
           view_count: number;

@@ -30,15 +30,6 @@ export async function getStudyScope(filters: StudyFilter, signal?: AbortSignal) 
   return requireData(await query.maybeSingle<StudyTrack>());
 }
 
-export function useCurriculumScope(filters: StudyFilter, through: "subject" | "semester" = "subject") {
-  return useQuery({
-    queryKey: currentStudyScopeKey(filters),
-    queryFn: ({ signal }) => getStudyScope(filters, signal),
-    enabled: Boolean(filters[through]),
-    retry: false,
-  });
-}
-
 export async function getStudyOptions(filters: StudyFilter, level: keyof StudyFilter, signal?: AbortSignal) {
   const query = supabase.rpc("study_options", { p_level: level, p_filters: filters });
   if (signal) query.abortSignal(signal);

@@ -12,7 +12,7 @@ it("opens a Drive link safely and tracks only resource type and placement after 
   vi.stubGlobal("gtag", tag);
   const url = "https://drive.google.com/file/d/PrivateLookingId/view?resourcekey=0-TestKey";
   render(<DriveResourceLink note={{ external_url: url, category_kind: "textbooks" }} source="catalog" />);
-  const link = screen.getByRole("link", { name: "View Notes" });
+  const link = screen.getByRole("link", { name: "Open Resource" });
   expect(link).toHaveAttribute("href", url);
   expect(link).toHaveAttribute("target", "_blank");
   expect(link).toHaveAttribute("rel", "noopener noreferrer");

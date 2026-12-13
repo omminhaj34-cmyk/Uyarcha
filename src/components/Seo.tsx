@@ -13,7 +13,7 @@ interface SeoProps {
     language: string;
   };
   breadcrumbs?: Array<{ label: string; path: string }>;
-  resource?: { datePublished: string; subject: string; category: string; author?: string };
+  resource?: { datePublished: string; subject?: string; category?: string; author?: string };
   noIndex?: boolean;
 }
 

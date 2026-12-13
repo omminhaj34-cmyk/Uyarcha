@@ -139,9 +139,9 @@ export default function NotesTable() {
                     <td className="p-3"><input type="checkbox" aria-label={`Select ${note.title}`} checked={shownSelected.includes(note.id)}
                       onChange={(event) => setSelected(event.target.checked ? [...shownSelected, note.id] : shownSelected.filter((id) => id !== note.id))} /></td>
                     <th scope="row" className="min-w-52 p-3 font-semibold"><Link to={edit} className="hover:underline">{note.title}</Link></th>
-                    {[note.university_name, note.scheme_name, note.branch_name, `S${note.semester_number}`, note.subject_code, note.module_number ?? "—",
+                    {[note.university_name, note.scheme_name, note.branch_name, note.semester_number && `S${note.semester_number}`, note.subject_code, note.module_number,
                       note.category_name, note.external_url ? "Added" : "Missing", note.view_count.toLocaleString()].map((value, index) => (
-                      <td key={index} className="max-w-48 px-3 py-3">{value}</td>
+                      <td key={index} className="max-w-48 px-3 py-3">{value ?? "—"}</td>
                     ))}
                     <td className="whitespace-nowrap px-3 py-3"><Badge variant={note.status === "published" ? "default" : "secondary"}>{displayStatus(note)}</Badge></td>
                     <td className="whitespace-nowrap px-3 py-3">{cmsDate(note.created_at)}</td>

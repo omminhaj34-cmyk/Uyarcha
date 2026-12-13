@@ -8,9 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { cmsCategoryKey, cmsPageSize, cmsSlug, deleteAcademic, getAcademicParents, getSubjectCurricula, listAcademic, saveAcademic, type AcademicRecord, type AcademicTable } from "@/lib/cmsApi";
-import { studyCategories, type StudyFilter } from "@/lib/study";
-import { useCurriculumScope } from "@/lib/studyApi";
+import { cmsCategoryKey, cmsPageSize, cmsSlug, deleteAcademic, getAcademicParents, getSubjectCurricula, listAcademic, saveAcademic, type AcademicRecord, type AcademicTable, type CmsCurriculum } from "@/lib/cmsApi";
+import { refreshCurriculum } from "@/lib/cmsQueryKeys";
+import { studyCategories } from "@/lib/study";
 
 type Parent = { table: AcademicTable; field: keyof AcademicRecord; label: string };
 const settings: Partial<Record<AcademicTable, { title: string; singular: string; parent?: Parent }>> = {
@@ -26,28 +26,24 @@ const settings: Partial<Record<AcademicTable, { title: string; singular: string;
 
 function Assignments({ subject, close }: { subject: AcademicRecord; close: () => void }) {
   const client = useQueryClient();
-  const [filters, setFilters] = useState<StudyFilter>({});
+  const [filters, setFilters] = useState<CmsCurriculum>({ university: subject.university_id });
   const [confirm, setConfirm] = useState<ConfirmDetails | null>(null);
-  const scope = useCurriculumScope(filters, "semester");
   const assignments = useQuery({ queryKey: ["cms-subject-curricula", subject.id], queryFn: () => getSubjectCurricula(subject.id) });
   const change = useMutation({
     mutationFn: (remove?: string) => remove ? deleteAcademic("curriculum_subjects", remove)
-      : saveAcademic("curriculum_subjects", { subject_id: subject.id, semester_id: scope.data.semester_id }),
+      : saveAcademic("curriculum_subjects", { subject_id: subject.id, semester_id: filters.semester }),
     onSuccess: () => {
       toast.success("Curriculum assignments updated");
-      void client.invalidateQueries({ queryKey: ["cms-subject-curricula", subject.id] });
-      void client.invalidateQueries({ queryKey: ["study-scope"] });
-      void client.invalidateQueries({ queryKey: ["study-options"] });
+      refreshCurriculum(client);
     },
     onError: (error) => toast.error(error.message),
   });
-  const available = scope.data?.university_id === subject.university_id && scope.data?.semester_id;
+  const available = filters.university === subject.university_id && filters.semester;
   return <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
     <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
       <DialogHeader><DialogTitle>Curricula for {subject.name}</DialogTitle><DialogDescription>Assign this subject to each semester where it is taught.</DialogDescription></DialogHeader>
       <CurriculumFields value={filters} onChange={setFilters} through="semester" />
-      {scope.data && !available && <p role="alert" className="text-sm text-destructive">Choose a semester from the subject’s university.</p>}
-      {scope.error && <CmsError error={scope.error} />}
+      {filters.university && filters.university !== subject.university_id && <p role="alert" className="text-sm text-destructive">Choose a semester from the subject’s university.</p>}
       <Button className="justify-self-start" disabled={!available || change.isPending} onClick={() => change.mutate()}>Assign subject</Button>
       {assignments.isPending ? <CmsLoading /> : assignments.isError ? <CmsError error={assignments.error} /> : assignments.data.length === 0 ? (
         <p className="text-sm text-muted-foreground">This subject has no curriculum assignments.</p>
@@ -95,10 +91,7 @@ export default function AcademicPage({ table }: { table: AcademicTable }) {
     onSuccess: () => {
       toast.success("Academic record updated");
       setEdit(null);
-      void client.invalidateQueries({ queryKey: ["cms-academic"] });
-      void client.invalidateQueries({ queryKey: ["cms-academic-options"] });
-      void client.invalidateQueries({ queryKey: ["study-options"] });
-      void client.invalidateQueries({ queryKey: ["study-scope"] });
+      refreshCurriculum(client);
       void client.invalidateQueries({ queryKey: cmsCategoryKey });
       void client.invalidateQueries({ queryKey: ["study-modules"] });
       void client.invalidateQueries({ queryKey: ["cms-activity"] });
@@ -110,10 +103,7 @@ export default function AcademicPage({ table }: { table: AcademicTable }) {
     onSuccess: () => {
       toast.success("Academic record deleted");
       setPage(0);
-      void client.invalidateQueries({ queryKey: ["cms-academic"] });
-      void client.invalidateQueries({ queryKey: ["cms-academic-options"] });
-      void client.invalidateQueries({ queryKey: ["study-options"] });
-      void client.invalidateQueries({ queryKey: ["study-scope"] });
+      refreshCurriculum(client);
       void client.invalidateQueries({ queryKey: ["study-modules"] });
       void client.invalidateQueries({ queryKey: cmsCategoryKey });
       void client.invalidateQueries({ queryKey: ["cms-activity"] });

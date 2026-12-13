@@ -1,12 +1,14 @@
 import { cmsBuckets, detectMediaType, imageBytesLimit, type CmsBucket } from "../../supabase/functions/_shared/mediaValidation";
+import type { PostgrestError } from "@supabase/supabase-js";
 import type { CmsRole } from "@/lib/cmsAccess";
-import { sanitizeArticleContent } from "@/lib/sanitize";
 import { supabase } from "@/lib/supabase";
 import { requireData, requireRpcData } from "@/lib/studyApi";
-import type { CategoryKind, StudyTrack } from "@/lib/study";
-import type { TablesInsert, TablesUpdate } from "@/types/database.generated";
+import type { CategoryKind, StudyLevel, StudyTrack } from "@/lib/study";
+import { noteSchema } from "@/lib/validations/note";
+import type { Tables, TablesInsert, TablesUpdate } from "@/types/database.generated";
 
 export { cmsBuckets };
+export { cmsSlug } from "@/lib/cmsSlug";
 export type { CmsBucket };
 export type NoteStatus = "draft" | "published" | "archived";
 export type NoteAction = "publish" | "unpublish" | "archive" | "delete" | "review";
@@ -17,45 +19,34 @@ export const bucketNames: Record<CmsBucket, string> = {
   "company-logos": "Company logos",
 };
 
-export interface CmsNote {
+export type CmsNote = Pick<Tables<"notes">,
+  "id" | "title" | "slug" | "description" | "content" | "tags" | "subject_id" | "primary_curriculum_id" |
+  "module_id" | "category_id" | "external_url" | "author" | "source" | "distribution_rights" | "academic_year" |
+  "exam_session" | "seo_title" | "seo_description" | "og_image" | "canonical_url" | "allow_index" |
+  "is_featured" | "published_at" | "updated_at" | "review_requested_at"
+> & { status: NoteStatus };
+
+export type CmsCurriculum = Partial<Record<StudyLevel, string>>;
+type CurriculumLevel = StudyLevel | "university_subject";
+type NoteAcademicScope = Pick<Tables<"notes">, "university_id" | "scheme_id" | "course_id" | "branch_id" | "semester_id">;
+
+export interface CmsCurriculumOption {
   id: string;
-  title: string;
-  slug: string;
-  description: string;
-  content: string;
-  tags: string[];
-  subject_id: string;
-  primary_curriculum_id: string;
-  module_id: string | null;
-  category_id: string;
-  external_url: string | null;
-  author: string;
-  source: string;
-  distribution_rights: string;
-  academic_year: string;
-  exam_session: string;
-  seo_title: string;
-  seo_description: string;
-  og_image: string;
-  canonical_url: string;
-  allow_index: boolean;
-  status: NoteStatus;
-  is_featured: boolean;
-  published_at: string | null;
-  updated_at: string;
-  review_requested_at: string | null;
+  label: string;
+  code: string | null;
+  curriculum_id: string | null;
 }
 
 export interface NoteRow {
   id: string;
   title: string;
   slug: string;
-  university_name: string;
-  scheme_name: string;
-  branch_name: string;
-  semester_number: number;
-  subject_code: string;
-  category_name: string;
+  university_name: string | null;
+  scheme_name: string | null;
+  branch_name: string | null;
+  semester_number: number | null;
+  subject_code: string | null;
+  category_name: string | null;
   module_number: number | null;
   external_url: string | null;
   status: NoteStatus;
@@ -110,14 +101,10 @@ export interface CmsActivity {
 
 export const cmsPageSize = 25;
 export const cmsCategoryKey = ["cms-note-categories"] as const;
+export const cmsCurriculumOptionsKey = (level: CurriculumLevel, parent?: string) => ["cms-curriculum-options", level, parent] as const;
 
 export function cmsDate(date: string | null) {
   return date ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(date)) : "—";
-}
-
-export function cmsSlug(text: string) {
-  return text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 120).replace(/-$/, "");
 }
 
 function filterPattern(search: string) {
@@ -127,7 +114,8 @@ function filterPattern(search: string) {
 export async function listCmsNotes(options: {
   page: number; search: string; status: string; category: string; sort: NoteSort; asc: boolean; signal: AbortSignal;
 }) {
-  let query = supabase.from("cms_notes_with_context").select("*", { count: "exact" });
+  const columns = "id,title,slug,university_name,scheme_name,branch_name,semester_number,subject_code,category_name,module_number,external_url,status,view_count,download_count,created_at,updated_at,published_at,review_requested_at";
+  let query = supabase.from("cms_notes_with_context").select(columns, { count: "exact" });
   if (options.search) {
     const pattern = JSON.stringify(filterPattern(options.search));
     query = query.or(`title.ilike.${pattern},subject_code.ilike.${pattern},description.ilike.${pattern},branch_name.ilike.${pattern}`);
@@ -142,32 +130,72 @@ export async function listCmsNotes(options: {
 }
 
 export async function getCmsNote(id: string, signal: AbortSignal) {
-  const columns = "id,title,slug,description,content,tags,subject_id,primary_curriculum_id,module_id,category_id,external_url,author,source,distribution_rights,academic_year,exam_session,seo_title,seo_description,og_image,canonical_url,allow_index,status,is_featured,published_at,updated_at,review_requested_at";
-  const [note, locations] = await Promise.all([
-    supabase.from("notes").select(columns).eq("id", id).abortSignal(signal).single<CmsNote>(),
-    supabase.from("note_curricula").select("curriculum_subject_id").eq("note_id", id).abortSignal(signal).returns<{ curriculum_subject_id: string }[]>(),
-  ]);
-  return { note: requireData(note), placements: requireData(locations).map((item) => item.curriculum_subject_id) };
+  const columns = "id,title,slug,description,content,tags,subject_id,primary_curriculum_id,module_id,category_id,external_url,author,source,distribution_rights,academic_year,exam_session,seo_title,seo_description,og_image,canonical_url,allow_index,status,is_featured,published_at,updated_at,review_requested_at,university_id,scheme_id,course_id,branch_id,semester_id,subject_code,placements";
+  const { university_id, scheme_id, course_id, branch_id, semester_id, subject_code, placements, ...note } = requireData(
+    await supabase.from("cms_notes_with_context").select(columns).eq("id", id).abortSignal(signal)
+      .single<CmsNote & NoteAcademicScope & { subject_code: string | null; placements: string[] }>(),
+  );
+  const curriculum: CmsCurriculum = {
+    university: university_id, scheme: scheme_id, course: course_id, branch: branch_id, semester: semester_id, subject: note.subject_id,
+  };
+  return { note, curriculum, subjectCode: subject_code, placements };
 }
 
-export async function saveCmsNote(note: Partial<CmsNote>, placements: string[], expected?: string) {
-  return requireRpcData<string>(await supabase.rpc("cms_save_note", {
-    p_note: { ...note, content: sanitizeArticleContent(note.content) },
+export async function saveCmsNote(note: Partial<CmsNote & NoteAcademicScope>, placements: string[], expected?: string) {
+  const { slug, ...payload } = note;
+  const fields = noteSchema.safeParse({
+    title: note.title ?? "", description: note.description ?? "", content: note.content ?? "", external_url: note.external_url ?? "",
+    slug, og_image: note.og_image, canonical_url: note.canonical_url, tags: note.tags,
+  });
+  if (!fields.success) throw new Error(fields.error.issues[0].message);
+  const { slug: customSlug, ...validated } = fields.data;
+  return requireNoteRpcData<string>(await supabase.rpc("cms_save_note", {
+    p_note: { ...payload, ...validated, ...(customSlug ? { slug: customSlug } : {}) },
     p_curricula: placements,
     p_expected: expected || null,
   }));
 }
 
 export async function changeNoteStatus(ids: string[], action: NoteAction) {
-  return requireRpcData<string[]>(await supabase.rpc("cms_note_action", { p_ids: ids, p_action: action }));
+  return requireNoteRpcData<string[]>(await supabase.rpc("cms_note_action", { p_ids: ids, p_action: action }));
+}
+
+function requireNoteRpcData<T>(result: { data: unknown; error: PostgrestError | null }) {
+  const { error } = result;
+  const legacyPublicationRule = error?.code === "23514" && /distribution rights|cms_slug_check|notes_publication_check/.test(error.message);
+  const legacyRequiredColumn = error?.code === "23502" && /column "(?:slug|subject_id|primary_curriculum_id|category_id|distribution_rights)"/.test(error.message);
+  if (legacyPublicationRule || legacyRequiredColumn) {
+    throw new Error("The Notes database still uses older validation rules. Apply the pending Notes migrations and try again.");
+  }
+  if (error?.code === "23505" && error.message.includes("notes_slug_key")) {
+    throw new Error("This URL slug is already in use. Enter a different slug or leave it blank for an automatic URL.");
+  }
+  return requireRpcData<T>(result);
 }
 
 export async function listNoteCategories() {
   return requireData(await supabase.from("note_categories").select("id,name,slug,kind").order("name").returns<CategoryRecord[]>());
 }
 
-export async function getCurriculum(id: string) {
-  return requireData(await supabase.from("study_catalog").select("*").eq("curriculum_id", id).single<StudyTrack>());
+export async function getCmsCurriculumOptions(level: CurriculumLevel, parent: string | undefined, signal?: AbortSignal) {
+  const options: CmsCurriculumOption[] = [];
+  const batch = 250;
+  for (let offset = 0; ; offset += batch) {
+    const query = supabase.rpc("cms_curriculum_options", { p_level: level, p_parent: parent ?? null })
+      .order("label").order("id").range(offset, offset + batch - 1);
+    if (signal) query.abortSignal(signal);
+    const page = requireData(await query);
+    options.push(...page);
+    if (page.length < batch) break;
+  }
+  return level === "semester" ? options.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })) : options;
+}
+
+export async function addNoteSubject(input: { university: string; semester?: string; subject?: string; name?: string; code?: string }) {
+  return requireData(await supabase.rpc("cms_add_note_subject", {
+    p_university: input.university, p_semester: input.semester ?? null, p_subject: input.subject || null,
+    p_name: input.name || null, p_code: input.code || null,
+  }).single<CmsCurriculumOption>());
 }
 
 export async function getSubjectCurricula(subject: string) {

@@ -44,34 +44,39 @@ export interface ResourceCardData {
   slug: string;
   title: string;
   description: string;
-  category_name: string;
-  category_kind: CategoryKind;
-  subject_id: string;
-  subject_code: string;
-  subject_name: string;
-  university_name: string;
-  scheme_name: string;
-  course_name: string;
-  branch_name: string;
-  semester_number: number;
+  category_name: string | null;
+  category_kind: CategoryKind | null;
+  subject_id: string | null;
+  subject_code: string | null;
+  subject_name: string | null;
+  university_name: string | null;
+  scheme_name: string | null;
+  course_name: string | null;
+  branch_name: string | null;
+  semester_number: number | null;
   module_number: number | null;
   module_name: string | null;
-  exam_session: string;
+  exam_session: string | null;
   external_url: string | null;
   is_featured: boolean;
   published_at: string;
   view_count: number;
 }
 
-export interface StudyResource extends ResourceCardData, Omit<StudyTrack, "curriculum_id" | "subject_description" | "module_count" | "resource_count"> {
+export interface StudyResource extends ResourceCardData {
+  university_slug: string | null;
+  scheme_slug: string | null;
+  course_slug: string | null;
+  branch_slug: string | null;
+  subject_slug: string | null;
   content: string;
   tags: string[];
-  author: string;
-  academic_year: string;
-  seo_title: string;
-  seo_description: string;
-  og_image: string;
-  canonical_url: string;
+  author: string | null;
+  academic_year: string | null;
+  seo_title: string | null;
+  seo_description: string | null;
+  og_image: string | null;
+  canonical_url: string | null;
   allow_index: boolean;
   updated_at: string;
 }
@@ -143,19 +148,19 @@ export function readStudyBrowse(pathFilters: StudyFilter, params: URLSearchParam
   return { filters, search: normalizeStudySearch(params.get("search") ?? ""), kind, module: /^(?:[1-9]|[12][0-9]|30)$/.test(module ?? "") ? Number(module) : undefined };
 }
 
-export function trackFilters(track: Pick<StudyTrack, "university_slug" | "scheme_slug" | "course_slug" | "branch_slug" | "semester_number" | "subject_slug">): StudyFilter {
+export function trackFilters(track: Pick<StudyResource, "university_slug" | "scheme_slug" | "course_slug" | "branch_slug" | "semester_number" | "subject_slug">): StudyFilter {
   return {
-    university: track.university_slug,
-    scheme: track.scheme_slug,
-    course: track.course_slug,
-    branch: track.branch_slug,
-    semester: String(track.semester_number),
-    subject: track.subject_slug,
+    university: track.university_slug ?? undefined,
+    scheme: track.scheme_slug ?? undefined,
+    course: track.course_slug ?? undefined,
+    branch: track.branch_slug ?? undefined,
+    semester: track.semester_number?.toString(),
+    subject: track.subject_slug ?? undefined,
   };
 }
 
-export function studyCrumbs(track: Partial<StudyTrack>, filters: StudyFilter) {
-  const labels: Partial<Record<StudyLevel, string>> = {
+export function studyCrumbs(track: Partial<Pick<ResourceCardData, "university_name" | "scheme_name" | "course_name" | "branch_name" | "semester_number" | "subject_name">>, filters: StudyFilter) {
+  const labels: Partial<Record<StudyLevel, string | null>> = {
     university: track.university_name,
     scheme: track.scheme_name,
     course: track.course_name,
@@ -164,13 +169,15 @@ export function studyCrumbs(track: Partial<StudyTrack>, filters: StudyFilter) {
     subject: track.subject_name,
   };
   const parent: StudyFilter = {};
-  return [{ label: "Notes", path: "/notes/" }, ...studyLevels.flatMap((level) => {
+  const crumbs = [{ label: "Notes", path: "/notes/" }];
+  for (const level of studyLevels) {
     const value = filters[level];
     const label = labels[level];
-    if (!value || !label) return [];
+    if (!value || !label) break;
     parent[level] = value;
-    return [{ label, path: studyPath(parent) }];
-  })];
+    crumbs.push({ label, path: studyPath(parent) });
+  }
+  return crumbs;
 }
 
 export function formatFileSize(bytes: number | null) {
@@ -182,9 +189,8 @@ export function formatFileSize(bytes: number | null) {
 
 export function studyResourceMeta(resource: StudyResource) {
   return {
-    title: resource.seo_title || `${resource.title} | Uyarcha Notes`,
-    description: resource.seo_description || resource.description
-      || `${resource.category_name} for ${resource.subject_name} (${resource.subject_code}).`,
+    title: resource.seo_title || resource.title.slice(0, 100),
+    description: resource.seo_description || resource.description?.slice(0, 320) || resource.title,
     path: resource.canonical_url || resourcePath(resource.slug),
     image: resource.og_image || undefined,
   };
