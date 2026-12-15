@@ -5,53 +5,7 @@ import Layout from "@/components/Layout";
 import JobCard from "@/components/JobCard";
 import { usePublicJobs } from "@/hooks/useJobs";
 import { useSearchResultAnchor } from "@/hooks/useSearchResultAnchor";
-import type { Job } from "@/types/job";
-
-// Fallback seed opportunities if DB table is completely fresh / empty
-const fallbackSeedJobs: Job[] = [
-  {
-    id: "seed-1",
-    title: "Full Stack Software Engineer",
-    company_name: "Uyarcha Engineering",
-    role: "Engineering",
-    description:
-      "Build robust web applications and scalable APIs with modern TypeScript, React, and cloud backends.",
-    work_arrangement: "Hybrid",
-    employment_type: "Full-time",
-    location: "Kochi, Kerala, India",
-    status: "published",
-    created_at: new Date().toISOString(),
-    published_at: new Date().toISOString(),
-  },
-  {
-    id: "seed-2",
-    title: "Frontend Developer (React & UI/UX)",
-    company_name: "Uyarcha Product Design",
-    role: "Product Design",
-    description:
-      "Design pixel-perfect, responsive user interfaces and maintain accessible component systems.",
-    work_arrangement: "Remote",
-    employment_type: "Full-time",
-    location: "Remote",
-    status: "published",
-    created_at: new Date().toISOString(),
-    published_at: new Date().toISOString(),
-  },
-  {
-    id: "seed-3",
-    title: "AI & Machine Learning Specialist",
-    company_name: "Uyarcha AI Labs",
-    role: "Data Science",
-    description:
-      "Develop generative AI workflows, evaluate language models, and integrate intelligent automation.",
-    work_arrangement: "Remote",
-    employment_type: "Full-time",
-    location: "Remote",
-    status: "published",
-    created_at: new Date().toISOString(),
-    published_at: new Date().toISOString(),
-  },
-];
+import { isCurrentJob } from "@/lib/jobPages";
 
 const Jobs = () => {
   const { hash } = useLocation();
@@ -59,10 +13,7 @@ const Jobs = () => {
   const { data: dbJobs = [], isLoading, isError } = usePublicJobs(directResult);
   const [filterType, setFilterType] = useState<string>("All");
 
-  // Display DB jobs if available; if DB query returns 0 jobs, show fallback seed jobs so page is never broken
-  const allJobs = useMemo(() => {
-    return dbJobs.length > 0 ? dbJobs : fallbackSeedJobs;
-  }, [dbJobs]);
+  const allJobs = useMemo(() => dbJobs.filter((job) => isCurrentJob(job)), [dbJobs]);
 
   const filteredJobs = useMemo(() => {
     if (filterType === "All") return allJobs;
@@ -97,7 +48,7 @@ const Jobs = () => {
             <Filter className="w-3.5 h-3.5" />
             <span>Filter:</span>
           </div>
-          {["All", "Remote", "Hybrid", "On-site", "Full-time", "Part-time", "Internship"].map(
+          {["All", "Remote", "Hybrid", "On-site", "Full-time", "Part-time", "Internship", "Contract"].map(
             (tab) => (
               <button
                 key={tab}

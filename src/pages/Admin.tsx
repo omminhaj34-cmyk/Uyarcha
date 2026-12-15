@@ -184,7 +184,7 @@ const AdminArticles = () => {
 
         const validation = postSchema.safeParse(data);
         if (!validation.success) {
-            const firstError = validation.error.errors[0]?.message || "Validation failed";
+            const firstError = validation.error.issues[0]?.message || "Validation failed";
             toast.error(firstError);
             return;
         }
@@ -198,7 +198,7 @@ const AdminArticles = () => {
             const postDate = (String(post.publish_date || post.date || new Date().toISOString())).split("T")[0];
             const dataBase = duplicate ? { ...post, id: undefined, title: post.title + " (Copy)", slug: "", status: "draft" as const } : post;
             
-            setFormData({ ...dataBase, date: postDate });
+            setFormData({ ...dataBase, date: postDate, content: sanitizeArticleContent(dataBase.content) });
             setEditingPost(duplicate ? null : post);
             setImagePreview(getImageUrl(post?.image || ""));
             
@@ -207,7 +207,7 @@ const AdminArticles = () => {
             setIsLoadingContent(false);
             
             if (fullPost) {
-                 setFormData(prev => ({ ...prev, content: fullPost.content, excerpt: fullPost.excerpt, author: fullPost.author ?? prev.author, seo_title: fullPost.seo_title, seo_description: fullPost.seo_description, seo_keywords: fullPost.seo_keywords }));
+                 setFormData(prev => ({ ...prev, content: sanitizeArticleContent(fullPost.content), excerpt: fullPost.excerpt, author: fullPost.author ?? prev.author, seo_title: fullPost.seo_title, seo_description: fullPost.seo_description, seo_keywords: fullPost.seo_keywords }));
                  setTagsInput(fullPost.tags?.join(", ") || "");
             }
 

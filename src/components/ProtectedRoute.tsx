@@ -66,7 +66,7 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
 
   // Handle client-side lockout countdown
   useEffect(() => {
-    let interval: NodeJS.Timeout | null = null;
+    let interval: ReturnType<typeof setInterval> | null = null;
     if (lockoutTimer > 0) {
       interval = setInterval(() => {
         setLockoutTimer((prev) => (prev > 1 ? prev - 1 : 0));

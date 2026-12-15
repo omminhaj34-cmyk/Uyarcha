@@ -1,0 +1,50 @@
+name: Laya jobs dry run
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Source for the dry run
+        type: choice
+        options:
+          - fixture
+          - feeds
+        default: fixture
+
+permissions: {}
+
+concurrency:
+  group: uyarcha-laya-dry-run
+  cancel-in-progress: false
+
+jobs:
+  dry-run:
+    runs-on: [self-hosted, Windows, uyarcha-laya]
+    timeout-minutes: 20
+    env:
+      LAYA_ENGINE_DIR: ${{ vars.LAYA_ENGINE_DIR }}
+      SOURCE_MODE: ${{ inputs.source }}
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      JOB_EDITORIAL_PROVIDER: template
+    steps:
+      - name: Analyze candidates with the cached Laya model
+        shell: powershell
+        run: |
+          if (-not $env:LAYA_ENGINE_DIR) { throw 'Set the LAYA_ENGINE_DIR repository variable.' }
+          Set-Location -LiteralPath $env:LAYA_ENGINE_DIR
+          $report = Join-Path $env:RUNNER_TEMP 'uyarcha-laya-report.json'
+          $commandArgs = @('automation.py', '--dry-run', '--report', $report)
+          if ($env:SOURCE_MODE -eq 'fixture') {
+            $commandArgs += @('--fixture', 'tests/uyarcha_samples.json')
+          }
+          & .\.venv\Scripts\python.exe @commandArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload execution report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: uyarcha-laya-report
+          path: ${{ runner.temp }}/uyarcha-laya-report.json
+          if-no-files-found: ignore
+          retention-days: 7

@@ -20,10 +20,11 @@ function breadcrumbList(crumbs: Crumbs) {
   )).join("")}</ol></nav>`;
 }
 
-function publicFrame(content: string) {
+function publicFrame(content: string, path: string) {
+  const active = path.startsWith("/notes/") ? "/notes/" : path.startsWith("/jobs/") ? "/jobs/" : path;
   return `<header class="border-b border-border bg-card"><nav aria-label="Main navigation" class="container flex min-h-16 flex-wrap items-center gap-4 py-3">
     <a class="mr-3 font-display text-2xl font-bold" href="/">Uyarcha</a>
-    ${publicNav.map(([url, text]) => `<a class="rounded-sm text-sm font-semibold hover:text-accent" href="${url}"${url === "/notes/" ? ' aria-current="page"' : ""}>${text}</a>`).join("")}
+    ${publicNav.map(([url, text]) => `<a class="rounded-sm text-sm font-semibold hover:text-accent" href="${url}"${url === active ? ' aria-current="page"' : ""}>${text}</a>`).join("")}
   </nav></header><main class="container max-w-6xl space-y-6 py-10">${content}</main>`;
 }
 
@@ -49,6 +50,7 @@ function resourceCards(notes: ResourceCardData[]) {
 async function page(context: PagesContext, props: {
   status?: number; title: string; description: string; path: string; image?: string; content: string;
   noIndex?: boolean; ads?: boolean; crumbs?: Crumbs; structured?: object[];
+  data?: { id: "job-page-data"; value: unknown };
 }) {
   const html = await asset(context, "/_notes-template");
   if (!html.ok) throw new Error("The Notes HTML template is missing");
@@ -79,10 +81,13 @@ async function page(context: PagesContext, props: {
   const source = props.ads === false ? template.replace(/<script\b[^>]*src="https:\/\/pagead2\.googlesyndication\.com\/pagead\/js\/adsbygoogle\.js[^"]*"[^>]*>\s*<\/script>/, "") : template;
   const headers = siteHeaders(context.request, "text/html; charset=utf-8", props.noIndex);
   headers.set("Cache-Control", "no-store");
+  const initialData = props.data ? `<script type="application/json" id="${props.data.id}">${serializeJson(props.data.value)}</script>` : "";
   const body = source.replace("<title>Uyarcha</title>", () => metadata)
-    .replace('<div id="root"></div>', () => `<div id="root">${publicFrame(props.content)}</div>`);
+    .replace('<div id="root"></div>', () => `<div id="root">${publicFrame(props.content, props.path)}</div>${initialData}`);
   return new Response(context.request.method === "HEAD" ? null : body, { status: props.status ?? 200, headers });
 }
+
+export { page as renderPublicPage };
 
 function unavailable(context: PagesContext, status: 404 | 503) {
   const title = status === 404 ? "Study resource not found" : "Study resources temporarily unavailable";

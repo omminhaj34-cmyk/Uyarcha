@@ -42,7 +42,7 @@ function signIn() {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <HelmetProvider>
-        <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <MemoryRouter>
           <ProtectedRoute><CmsContent /></ProtectedRoute>
         </MemoryRouter>
       </HelmetProvider>

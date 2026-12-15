@@ -25,6 +25,10 @@ export default defineConfig(({ mode }) => {
         overlay: false,
       },
       proxy: {
+        "/api/job-automation": {
+          target: "http://127.0.0.1:8000",
+          rewrite: (url) => url.replace(/^\/api\/job-automation/, ""),
+        },
         '/api': {
           target: 'http://localhost:3000',
           changeOrigin: true,

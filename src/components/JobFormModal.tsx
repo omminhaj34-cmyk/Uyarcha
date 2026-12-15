@@ -9,6 +9,7 @@ interface JobFormModalProps {
   onSave: (data: JobInput, imageFile: File | null) => void;
   isSaving: boolean;
   internshipOnly?: boolean;
+  draftOnly?: boolean;
 }
 
 const suggestedRoles = [
@@ -37,6 +38,7 @@ const JobFormModal = ({
   onSave,
   isSaving,
   internshipOnly = false,
+  draftOnly = false,
 }: JobFormModalProps) => {
   const [formData, setFormData] = useState<Partial<JobInput>>({
     title: "",
@@ -131,7 +133,7 @@ const JobFormModal = ({
       application_url = `https://${application_url}`;
     }
 
-    const finalStatus: JobStatus = targetStatus || formData.status || "published";
+    const finalStatus: JobStatus = draftOnly ? "draft" : targetStatus || formData.status || "published";
 
     const payload: JobInput = {
       title,
@@ -303,6 +305,7 @@ const JobFormModal = ({
                 <option value="Full-time">Full-time</option>
                 <option value="Part-time">Part-time</option>
                 <option value="Internship">Internship</option>
+                <option value="Contract">Contract</option>
               </select>
             </div>
           </div>
@@ -427,7 +430,7 @@ const JobFormModal = ({
               Save Draft
             </button>
 
-            <button
+            {!draftOnly && <button
               type="button"
               disabled={isSaving}
               onClick={() => handleSubmit("published")}
@@ -444,7 +447,7 @@ const JobFormModal = ({
                   <span>{job ? "Update Job" : "Publish Job"}</span>
                 </>
               )}
-            </button>
+            </button>}
           </div>
         </div>
       </div>

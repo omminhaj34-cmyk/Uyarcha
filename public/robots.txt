@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://uyarcha.tech/sitemap.xml
+Sitemap: https://uyarcha.tech/jobs-sitemap.xml

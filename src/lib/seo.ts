@@ -26,6 +26,22 @@ export const publicPages = {
     title: "Privacy Policy | Uyarcha",
     description: "Read how Uyarcha handles personal information, cookies, third-party services, and privacy choices.",
   },
+  "/terms/": {
+    title: "Terms and Conditions | Uyarcha",
+    description: "Read the terms for using Uyarcha's articles, study resources, and career listings.",
+  },
+  "/disclaimer/": {
+    title: "Disclaimer | Uyarcha",
+    description: "Learn how to confirm the details of career listings and third-party resources featured on Uyarcha.",
+  },
+  "/editorial-policy/": {
+    title: "Editorial and Job Verification Policy | Uyarcha",
+    description: "Learn how Uyarcha sources and reviews job listings, and how to report a correction.",
+  },
+  "/career-resources/": {
+    title: "Career Resources and Internship Preparation | Uyarcha",
+    description: "Practice writing an internship resume, explaining engineering decisions, and building an AI portfolio.",
+  },
   "/certificates/": {
     title: "Certificates and Achievements | Uyarcha",
     description: "Explore verifiable certificates, achievements, and professional technical credentials on Uyarcha.",
@@ -53,7 +69,7 @@ export function articlePath(slug: string) {
 }
 
 export function pageAllowsAdSense(pathname: string) {
-  return !/^\/(?:admin|jobs|internships?|notes\/resource|search)(?:\/|$)/i.test(pathname);
+  return !/^\/(?:admin|jobs|internships?|notes\/resource|search|privacy-policy|terms|disclaimer|editorial-policy)(?:\/|$)/i.test(pathname);
 }
 
 export function serializeJson(value: unknown) {

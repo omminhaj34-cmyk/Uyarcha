@@ -30,7 +30,7 @@ function renderAt(path: string, page = false, close?: () => void) {
   return render(
     <QueryClientProvider client={client}>
       <HelmetProvider>
-        <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path="/search/*" element={page ? <SearchPage /> : <GlobalSearchBox source="navbar" type="all" onClose={close} />} />
           </Routes>
