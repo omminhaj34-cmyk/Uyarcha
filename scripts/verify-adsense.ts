@@ -17,7 +17,7 @@ const { ads_enabled: adsEnabled, notes_index_enabled: notesIndexEnabled } = JSON
 
 assert.equal(readFileSync(path.join(dist, "ads.txt"), "utf8").trimEnd(), sellerRecord);
 assert.equal(readFileSync(path.join(dist, "robots.txt"), "utf8").replace(/\r\n/g, "\n").trimEnd(),
-  `User-agent: *\nAllow: /\n\nSitemap: ${SITE_URL}/sitemap.xml`);
+  `User-agent: *\nAllow: /\n\nSitemap: ${SITE_URL}/sitemap.xml\nSitemap: ${SITE_URL}/jobs-sitemap.xml`);
 assert.ok(pages.has("index.html"), "The homepage must be in the production output");
 assert.ok(pages.has("internships/index.html"), "The public internship alias must be in the production output");
 assert.ok(pages.has(searchPage), "Direct search URLs must have a production page");

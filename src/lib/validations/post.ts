@@ -2,22 +2,22 @@ import { z } from "zod";
 
 export const postSchema = z.object({
   title: z
-    .string({ required_error: "Title is required" })
+    .string({ error: (issue) => issue.input === undefined ? "Title is required" : undefined })
     .trim()
     .min(3, "Title must be at least 3 characters")
     .max(200, "Title cannot exceed 200 characters"),
   slug: z
-    .string({ required_error: "Slug is required" })
+    .string({ error: (issue) => issue.input === undefined ? "Slug is required" : undefined })
     .trim()
     .min(2, "Slug must be at least 2 characters")
     .max(120, "Slug cannot exceed 120 characters")
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Slug must only contain lowercase alphanumeric characters and hyphens"),
   category: z
-    .string({ required_error: "Category is required" })
+    .string({ error: (issue) => issue.input === undefined ? "Category is required" : undefined })
     .trim()
     .min(1, "Category cannot be empty"),
   content: z
-    .string({ required_error: "Content is required" })
+    .string({ error: (issue) => issue.input === undefined ? "Content is required" : undefined })
     .trim()
     .min(10, "Article content must be at least 10 characters"),
   excerpt: z
@@ -33,8 +33,8 @@ export const postSchema = z.object({
     .optional()
     .nullable(),
   tags: z
-    .array(z.string().trim().max(50, "Tag cannot exceed 50 characters"))
-    .max(20, "Maximum 20 tags permitted")
+    .custom((value) => !Array.isArray(value) || value.length <= 20, "Maximum 20 tags permitted")
+    .pipe(z.array(z.string().trim().max(50, "Tag cannot exceed 50 characters")))
     .optional(),
   status: z
     .enum(["published", "draft", "scheduled"])

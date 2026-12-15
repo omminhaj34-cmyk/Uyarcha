@@ -17,5 +17,6 @@ export const noteSchema = z.object({
   canonical_url: z.string().trim().max(1024).refine((value) => !value || (
     value.startsWith(`${SITE_URL}/`) && !/[?#\s\\]/.test(value)
   ), "Enter a Uyarcha URL without a query string or fragment.").nullish().transform((value) => value || null),
-  tags: z.array(z.string()).max(25, "Use up to 25 tags.").nullish().transform((value) => value ?? []),
+  tags: z.custom((value) => !Array.isArray(value) || value.length <= 25, "Use up to 25 tags.")
+    .pipe(z.array(z.string())).nullish().transform((value) => value ?? []),
 });

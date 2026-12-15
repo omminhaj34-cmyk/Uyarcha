@@ -286,6 +286,10 @@ export type Database = {
       };
       jobs: {
         Row: {
+          application_deadline: string | null;
+          source_url: string | null;
+          last_verified_at: string | null;
+          jobposting_details: Json;
           application_url: string | null;
           company_name: string;
           created_at: string;
@@ -338,6 +342,31 @@ export type Database = {
           work_arrangement?: string;
         };
         Relationships: [];
+      };
+      job_automation_reviews: {
+        Row: {
+          job_id: string;
+          source_provider: string;
+          source_board: string;
+          external_job_id: string;
+          ai_classification: Json;
+          review_status: string;
+          verified_url: string | null;
+          verified_at: string | null;
+          application_deadline: string | null;
+          verification_event_ms: number | null;
+          link_state: string;
+          posting_details: Json;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [{
+          foreignKeyName: "job_automation_reviews_job_id_fkey";
+          columns: ["job_id"];
+          isOneToOne: true;
+          referencedRelation: "jobs";
+          referencedColumns: ["id"];
+        }];
       };
       media_files: {
         Row: {
@@ -1373,6 +1402,10 @@ export type Database = {
       };
       cms_analytics: { Args: Record<PropertyKey, never>; Returns: Json };
       cms_can_edit: { Args: Record<PropertyKey, never>; Returns: boolean };
+      cms_job_review_action: {
+        Args: { p_id: string; p_action: string; p_expected_at: string | null; p_posting?: Json };
+        Returns: boolean;
+      };
       cms_claim_media: {
         Args: { p_actor: string; p_id: string };
         Returns: {

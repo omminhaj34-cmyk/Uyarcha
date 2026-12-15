@@ -1,28 +1,25 @@
 import { ArrowRight, MapPin, Clock, Building2, Globe } from "lucide-react";
 import type { Job } from "@/types/job";
 import { trackPortalEvent } from "@/lib/portalAnalytics";
+import { Link } from "react-router-dom";
+import { applicationLink, jobIdPattern, jobPath } from "@/lib/jobPages";
 
 interface JobCardProps {
   job: Job;
 }
 
 const JobCard = ({ job }: JobCardProps) => {
-  const isExternalUrl = Boolean(
-    job.application_url &&
-      (job.application_url.startsWith("http://") ||
-        job.application_url.startsWith("https://") ||
-        job.application_url.startsWith("mailto:"))
-  );
+  const applyUrl = applicationLink(job.application_url);
 
   return (
     <div id={`job-${job.id}`} tabIndex={-1} className="scroll-mt-24 p-6 sm:p-7 rounded-xl border border-border bg-card hover:border-accent/40 hover:shadow-sm transition-all flex flex-col justify-between gap-5 group">
       <div className="space-y-3">
         {/* Title + Role Badge */}
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <h3 className="font-display text-xl sm:text-2xl font-bold text-foreground group-hover:text-accent transition-colors leading-snug">
-            {job.title}
+          <h3 className="min-w-0 break-words font-display text-xl sm:text-2xl font-bold text-foreground group-hover:text-accent transition-colors leading-snug">
+            {jobIdPattern.test(job.id) ? <Link reloadDocument to={jobPath(job.id)} className="hover:underline">{job.title}</Link> : job.title}
           </h3>
-          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-secondary text-secondary-foreground shrink-0">
+          <span className="inline-block max-w-full break-words px-3 py-1 rounded-full text-xs font-semibold bg-secondary text-secondary-foreground">
             {job.role}
           </span>
         </div>
@@ -35,7 +32,7 @@ const JobCard = ({ job }: JobCardProps) => {
         {/* Company Name */}
         <div className="flex items-center gap-2 text-sm font-semibold text-foreground/90">
           <Building2 className="w-4 h-4 text-accent shrink-0" />
-          <span>{job.company_name}</span>
+          <span className="min-w-0 break-words">{job.company_name}</span>
         </div>
       </div>
 
@@ -71,9 +68,9 @@ const JobCard = ({ job }: JobCardProps) => {
 
         {/* Apply Now Button */}
         <div>
-          {isExternalUrl ? (
+          {applyUrl ? (
             <a
-              href={job.application_url!}
+              href={applyUrl}
               onClick={() => trackPortalEvent("job_apply_click", { job_id: job.id, employment_type: job.employment_type }, job.id)}
               target="_blank"
               rel="noopener noreferrer"

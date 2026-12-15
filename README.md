@@ -49,3 +49,7 @@ The verified AdSense publisher and `ads.txt` seller record are configured in the
 - [Verification results and file inventory](docs/notes-cms-verification.md)
 
 This project is private and proprietary. All rights reserved.
+
+## Job automation
+
+The Jobs and Internships CMS can use the sibling Python Laya project to collect and review employer listings. See [job automation setup and release notes](docs/job-automation.md) for Windows setup, staging, and review instructions.

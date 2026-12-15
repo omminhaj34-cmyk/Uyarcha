@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import type { Job } from "@/types/job";
+import { isCurrentJob } from "@/lib/jobPages";
 
 /**
  * Fetch published jobs for public /jobs page
@@ -24,12 +25,20 @@ export async function getPublishedJobs({ signal, strict = false }: { signal?: Ab
       throw error;
     }
 
-    return (data as Job[]) || [];
+    return ((data as Job[]) || []).filter((job) => isCurrentJob(job));
   } catch (err: any) {
     if (strict) throw new Error(err.message);
     console.error("Error fetching published jobs:", err);
     return [];
   }
+}
+
+export async function getPublishedJob(id: string, signal: AbortSignal): Promise<Job | null> {
+  const { data, error } = await supabase.from("jobs").select("*").eq("id", id)
+    .eq("status", "published").abortSignal(signal).maybeSingle();
+  if (error) throw error;
+  const job = data as Job | null;
+  return job && isCurrentJob(job) ? job : null;
 }
 
 /**

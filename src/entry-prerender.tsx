@@ -2,7 +2,7 @@ import { dehydrate } from "@tanstack/react-query";
 import { JSDOM } from "jsdom";
 import { renderToString } from "react-dom/server";
 import type { HelmetServerState } from "react-helmet-async";
-import { StaticRouter } from "react-router-dom/server.js";
+import { StaticRouter } from "react-router-dom";
 import { createSiteQueryClient, SiteProviders } from "./App";
 import SiteRoutes, { loadPage } from "./SiteRoutes";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -100,7 +100,9 @@ export async function createPageRenderer(posts: Article[], settings: StudySettin
       queryClient.setQueryData(postKey(post.slug), post);
       queryClient.setQueryData(relatedPostsKey(post.category, post.id), related.length ? related : otherPosts.slice(0, 3));
     }
-    if (["/jobs/", "/internship/", "/internships/"].includes(pathname)) queryClient.setQueryData(["public-jobs"], jobs);
+    if (["/jobs/", "/internship/", "/internships/"].includes(pathname)) {
+      queryClient.setQueryData(["public-jobs"], jobs.filter((job) => !job.source_url), { updatedAt: 1 });
+    }
     if (pathname === "/certificates/") queryClient.setQueryData(["certificates"], certificates);
     if (pathname === "/notes/") {
       queryClient.setQueryData(studySettingsKey, settings);

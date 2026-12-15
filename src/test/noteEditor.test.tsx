@@ -51,7 +51,7 @@ function openEditor(path = "/admin/notes/new") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(<CmsAccessContext.Provider value={{ id: "editor", email: "editor@example.test", role: "editor", signOut: async () => {} }}>
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/admin/notes/new" element={<NoteEditor />} />
           <Route path="/admin/notes/edit/:id" element={<NoteEditor />} />

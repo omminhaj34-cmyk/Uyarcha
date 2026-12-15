@@ -8,7 +8,7 @@ import type { Job, JobInput, JobStatus } from "@/types/job";
 export const usePublicJobs = (refreshTarget = false) => {
   return useQuery<Job[]>({
     queryKey: ["public-jobs"],
-    queryFn: getPublishedJobs,
+    queryFn: ({ signal }) => getPublishedJobs({ signal, strict: true }),
     staleTime: 1000 * 60 * 5,
     refetchOnMount: refreshTarget ? "always" : true,
   });
@@ -43,6 +43,7 @@ export const useSaveJob = (editingJob: Job | null, closeModal: () => void) => {
     onSuccess: (savedJob) => {
       refreshCmsOverview(queryClient);
       queryClient.invalidateQueries({ queryKey: ["admin-jobs"] });
+      queryClient.invalidateQueries({ queryKey: ["job-automation-reviews"] });
       queryClient.invalidateQueries({ queryKey: ["public-jobs"] });
 
       toast.success(

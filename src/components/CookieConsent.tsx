@@ -62,6 +62,7 @@ export const CookieConsent = () => {
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60">
           <Link
             to="/privacy-policy"
+            reloadDocument
             className="text-[11px] font-medium text-muted-foreground hover:text-accent underline transition-colors"
           >
             Privacy Policy

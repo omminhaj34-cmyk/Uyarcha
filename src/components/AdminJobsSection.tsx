@@ -5,17 +5,27 @@ import JobFormModal from "@/components/JobFormModal";
 import type { Job, JobInput } from "@/types/job";
 import { useSearchParams } from "react-router-dom";
 import { useCmsAccess } from "@/lib/cmsAccess";
+import { useQuery } from "@tanstack/react-query";
+import { getJobReviews } from "@/lib/jobAutomation";
+import { JobAutomationPanel, JobReviewControls } from "@/components/JobAutomationPanel";
+import { isCurrentJob } from "@/lib/jobPages";
 
 const AdminJobsSection = ({ kind = "jobs" }: { kind?: "jobs" | "internships" }) => {
   const { role } = useCmsAccess();
   const [params, setParams] = useSearchParams();
   const { data, isLoading, isError } = useAdminJobs(true);
+  const { data: reviews = [], isSuccess: reviewsLoaded, isError: reviewsFailed } = useQuery({
+    queryKey: ["job-automation-reviews"],
+    queryFn: getJobReviews,
+  });
+  const reviewsByJob = useMemo(() => new Map(reviews.map((review) => [review.job_id, review])), [reviews]);
   const internships = kind === "internships";
   const jobs = useMemo(() => (data || []).filter((job) => (job.employment_type === "Internship") === internships), [data, internships]);
   const [isModalOpen, setIsModalOpen] = useState(params.has("new"));
   const [editingJob, setEditingJob] = useState<Job | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "published" | "draft">("all");
+  const [pendingOnly, setPendingOnly] = useState(false);
 
   const closeModal = () => {
     setIsModalOpen(false);
@@ -75,9 +85,10 @@ const AdminJobsSection = ({ kind = "jobs" }: { kind?: "jobs" | "internships" }) 
       const matchesStatus =
         statusFilter === "all" || job.status === statusFilter;
 
-      return matchesSearch && matchesStatus;
+      const needsReview = reviewsByJob.get(job.id)?.review_status === "pending";
+      return matchesSearch && matchesStatus && (!pendingOnly || (needsReview && job.status === "draft"));
     });
-  }, [jobs, searchQuery, statusFilter]);
+  }, [jobs, searchQuery, statusFilter, pendingOnly, reviewsByJob]);
 
   return (
     <div className="space-y-8 animate-fade-in">
@@ -169,6 +180,19 @@ const AdminJobsSection = ({ kind = "jobs" }: { kind?: "jobs" | "internships" }) 
         </div>
       </div>
 
+      <JobAutomationPanel
+        pending={jobs.filter((job) => job.status === "draft" && reviewsByJob.get(job.id)?.review_status === "pending").length}
+        published={jobs.filter((job) => reviewsByJob.has(job.id) && isCurrentJob(job)).length}
+        rejected={jobs.filter((job) => reviewsByJob.get(job.id)?.review_status === "rejected").length}
+        pendingOnly={pendingOnly}
+        onPending={() => {
+          setPendingOnly(!pendingOnly);
+          setStatusFilter("all");
+          setSearchQuery("");
+        }}
+      />
+      {reviewsFailed && <p role="alert" className="text-sm text-destructive">Job review details could not be loaded.</p>}
+
       {/* Filter and Search Bar */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-md">
@@ -188,7 +212,7 @@ const AdminJobsSection = ({ kind = "jobs" }: { kind?: "jobs" | "internships" }) 
             <button
               key={status}
               type="button"
-              onClick={() => setStatusFilter(status)}
+                onClick={() => { setStatusFilter(status); setPendingOnly(false); }}
               className={`px-3 py-1.5 text-xs font-semibold rounded-lg capitalize transition-colors ${
                 statusFilter === status
                   ? "bg-accent text-white"
@@ -258,7 +282,9 @@ const AdminJobsSection = ({ kind = "jobs" }: { kind?: "jobs" | "internships" }) 
                   </td>
                 </tr>
               ) : (
-                filteredJobs.map((job) => (
+                filteredJobs.map((job) => {
+                  const review = reviewsByJob.get(job.id);
+                  return (
                   <tr key={job.id} className="hover:bg-muted/30 transition-colors group">
                     {/* JOB TITLE */}
                     <td className="py-4 px-6">
@@ -299,7 +325,7 @@ const AdminJobsSection = ({ kind = "jobs" }: { kind?: "jobs" | "internships" }) 
                       {job.status === "published" ? (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60 dark:bg-emerald-950/40 dark:text-emerald-300">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />
-                          Published
+                          {isCurrentJob(job) ? "Published" : "Unavailable publicly"}
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200/60 dark:bg-amber-950/40 dark:text-amber-300">
@@ -313,18 +339,19 @@ const AdminJobsSection = ({ kind = "jobs" }: { kind?: "jobs" | "internships" }) 
                     <td className="py-4 px-6 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
                         {/* Publish / Unpublish Toggle */}
-                        <button
+                        {(!job.source_url || job.status === "published") && <button
                           type="button"
+                          disabled={!reviewsLoaded && Boolean(job.source_url)}
                           onClick={() => handleToggleStatus(job)}
                           className="p-2 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors"
                           title={job.status === "published" ? "Unpublish to Draft" : "Publish Job"}
                           aria-label={job.status === "published" ? "Unpublish to Draft" : "Publish Job"}
                         >
                           {job.status === "published" ? <EyeOff size={16} /> : <Eye size={16} />}
-                        </button>
+                        </button>}
 
                         {/* Edit */}
-                        <button
+                        {!job.source_url && <button
                           type="button"
                           onClick={() => handleOpenEdit(job)}
                           className="p-2 text-muted-foreground hover:text-accent hover:bg-secondary rounded-lg transition-colors"
@@ -332,7 +359,8 @@ const AdminJobsSection = ({ kind = "jobs" }: { kind?: "jobs" | "internships" }) 
                           aria-label={`Edit ${job.title}`}
                         >
                           <Edit size={16} />
-                        </button>
+                        </button>}
+                        {review && <JobReviewControls key={job.updated_at} job={job} review={review} onEdit={() => handleOpenEdit(job)} />}
 
                         {/* Delete */}
                         {role === "super_admin" && (
@@ -349,7 +377,8 @@ const AdminJobsSection = ({ kind = "jobs" }: { kind?: "jobs" | "internships" }) 
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -361,6 +390,7 @@ const AdminJobsSection = ({ kind = "jobs" }: { kind?: "jobs" | "internships" }) 
         isOpen={isModalOpen}
         onClose={closeModal}
         job={editingJob}
+        draftOnly={Boolean(editingJob?.source_url)}
         internshipOnly={internships}
         onSave={handleSaveForm}
         isSaving={saveMutation.isPending}

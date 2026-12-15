@@ -44,7 +44,7 @@ function Assignments({ subject, close }: { subject: AcademicRecord; close: () =>
       <DialogHeader><DialogTitle>Curricula for {subject.name}</DialogTitle><DialogDescription>Assign this subject to each semester where it is taught.</DialogDescription></DialogHeader>
       <CurriculumFields value={filters} onChange={setFilters} through="semester" />
       {filters.university && filters.university !== subject.university_id && <p role="alert" className="text-sm text-destructive">Choose a semester from the subject’s university.</p>}
-      <Button className="justify-self-start" disabled={!available || change.isPending} onClick={() => change.mutate()}>Assign subject</Button>
+      <Button className="justify-self-start" disabled={!available || change.isPending} onClick={() => change.mutate(undefined)}>Assign subject</Button>
       {assignments.isPending ? <CmsLoading /> : assignments.isError ? <CmsError error={assignments.error} /> : assignments.data.length === 0 ? (
         <p className="text-sm text-muted-foreground">This subject has no curriculum assignments.</p>
       ) : <ul className="divide-y divide-border rounded-lg border border-border">

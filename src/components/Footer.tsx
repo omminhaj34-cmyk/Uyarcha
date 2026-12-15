@@ -51,7 +51,11 @@ const Footer = () => {
               <Link reloadDocument={onSearchPage} to="/certificates" className="hover:text-accent transition-colors text-left w-fit">Certificates</Link>
               <Link reloadDocument={onSearchPage} to="/about" className="hover:text-accent transition-colors text-left w-fit">About</Link>
               <Link reloadDocument={onSearchPage} to="/contact" className="hover:text-accent transition-colors text-left w-fit">Contact</Link>
-              <Link reloadDocument={onSearchPage} to="/privacy-policy" className="hover:text-accent transition-colors text-left w-fit">Privacy Policy</Link>
+              <Link reloadDocument to="/privacy-policy" className="hover:text-accent transition-colors text-left w-fit">Privacy Policy</Link>
+              <Link reloadDocument to="/career-resources/" className="hover:text-accent transition-colors text-left w-fit">Career Resources</Link>
+              <Link reloadDocument to="/editorial-policy/" className="hover:text-accent transition-colors text-left w-fit">Editorial Policy</Link>
+              <Link reloadDocument to="/terms/" className="hover:text-accent transition-colors text-left w-fit">Terms and Conditions</Link>
+              <Link reloadDocument to="/disclaimer/" className="hover:text-accent transition-colors text-left w-fit">Disclaimer</Link>
               <button
                 type="button"
                 onClick={reopenCookieConsent}

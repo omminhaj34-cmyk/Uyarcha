@@ -9,6 +9,7 @@ import { directoryPath, publicPages } from "@/lib/seo";
 import Index from "@/pages/Index";
 
 const loadInternship = () => import("@/pages/Internship");
+const loadPolicy = () => import("@/pages/SitePolicy");
 const routeDefinitions = [
   { path: "/", load: async () => ({ default: Index }), Page: Index },
   { path: "/blog", load: () => import("@/pages/Blog") },
@@ -17,8 +18,13 @@ const routeDefinitions = [
   { path: "/about", load: () => import("@/pages/About") },
   { path: "/contact", load: () => import("@/pages/Contact") },
   { path: "/privacy-policy", load: () => import("@/pages/PrivacyPolicy") },
+  { path: "/terms", load: loadPolicy },
+  { path: "/disclaimer", load: loadPolicy },
+  { path: "/editorial-policy", load: loadPolicy },
+  { path: "/career-resources", load: () => import("@/pages/CareerResources") },
   { path: "/certificates", load: () => import("@/pages/Certificates") },
   { path: "/jobs", load: () => import("@/pages/Jobs") },
+  { path: "/jobs/:jobId", load: () => import("@/pages/JobDetails") },
   { path: "/internship", load: loadInternship },
   { path: "/internships", load: loadInternship },
   { path: "/notes/resource/:slug", load: () => import("@/pages/NoteResource") },

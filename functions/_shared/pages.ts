@@ -44,7 +44,10 @@ function supabaseRequest(env: PagesEnvironment, pathname: string, init?: Request
 export async function studyRead<T>(env: PagesEnvironment, endpoint: string, params: Record<string, string>, exactCount = false) {
   const response = await supabaseRequest(env, `/rest/v1/${endpoint}?${new URLSearchParams(params)}`,
     exactCount ? { headers: { Prefer: "count=exact" } } : {});
-  if (!response.ok) throw new Error(`Study data returned ${response.status}`);
+  if (!response.ok) {
+    const failure: { code?: string } | null = await response.json().catch(() => null);
+    throw new Error(`Supabase read returned ${response.status} ${failure?.code ?? ""}`);
+  }
   const count = Number(response.headers.get("Content-Range")?.split("/")[1]);
   return { data: await response.json() as T, count };
 }

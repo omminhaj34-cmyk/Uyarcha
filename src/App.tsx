@@ -52,7 +52,7 @@ interface AppProps {
 export default function App({ queryClient, initialPage }: AppProps) {
   return (
     <SiteProviders queryClient={queryClient}>
-      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <BrowserRouter>
         <SiteRoutes initialPage={initialPage} />
       </BrowserRouter>
     </SiteProviders>
