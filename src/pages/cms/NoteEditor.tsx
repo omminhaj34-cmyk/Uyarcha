@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ChevronDown, Eye, Plus, Save, Send } from "lucide-react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import "react-quill/dist/quill.snow.css";
+import "react-quill-new/dist/quill.snow.css";
 import AddNoteSubject from "@/components/cms/AddNoteSubject";
 import CurriculumFields from "@/components/cms/CurriculumFields";
 import { CmsError, CmsField, CmsHeading, CmsLoading, cmsInput, cmsPanel } from "@/components/cms/CmsControls";
@@ -19,12 +19,12 @@ import {
 } from "@/lib/cmsApi";
 import { refreshCurriculum, refreshNoteLists } from "@/lib/cmsQueryKeys";
 import { CMS_SLUG_ERROR, CMS_SLUG_MAX_LENGTH, isCmsSlug, suggestNoteSlug } from "@/lib/cmsSlug";
-import { sanitizeArticleContent } from "@/lib/sanitize";
+import { safeRichText } from "@/lib/safeRichText";
 import { SITE_URL } from "@/lib/seo";
 import { resourcePath, studyLevels } from "@/lib/study";
 import { useStudyModules } from "@/lib/studyApi";
 
-const RichText = lazy(() => import("react-quill"));
+const RichText = lazy(() => import("react-quill-new"));
 const toolbar = { toolbar: [[{ header: [2, 3, false] }], ["bold", "italic", "underline"], [{ list: "ordered" }, { list: "bullet" }], ["blockquote", "code-block", "link", "clean"]] };
 const emptyNote: Partial<CmsNote> = { allow_index: true, is_featured: false, status: "draft" };
 type SaveAction = "save" | "publish" | "review";
@@ -53,32 +53,135 @@ function localSchedule(date?: string | null) {
   return new Date(value.valueOf() - value.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
-function Preview({ note, slug, storedSlug, open, close }: {
-  note: Partial<CmsNote>; slug: string; storedSlug?: string; open: boolean; close: () => void;
+function Preview({
+  note,
+  slug,
+  storedSlug,
+  open,
+  close,
+}: {
+  note: Partial<CmsNote>;
+  slug: string;
+  storedSlug?: string;
+  open: boolean;
+  close: () => void;
 }) {
+  if (!open) return null;
+
   const link = normalizeDriveLink(note.external_url);
-  return <Dialog open={open} onOpenChange={(next) => { if (!next) close(); }}>
-    <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-3xl">
-      <DialogHeader><DialogTitle>{note.title || "Untitled study resource"}</DialogTitle><DialogDescription>Editorial preview</DialogDescription></DialogHeader>
-      {isCmsSlug(slug) ? <p className="break-all text-sm text-muted-foreground">
-        {slug === storedSlug ? "URL path" : "Proposed URL path"} <code>{resourcePath(slug)}</code>
-      </p> : <p className="text-sm text-destructive">{CMS_SLUG_ERROR}</p>}
-      {note.description && <p className="text-sm text-muted-foreground">{note.description}</p>}
-      {note.content && <div className="prose prose-sm max-w-none dark:prose-invert" dangerouslySetInnerHTML={{ __html: sanitizeArticleContent(note.content) }} />}
-      {link ? <Button asChild variant="outline"><a href={link} target="_blank" rel="noopener noreferrer">Open Resource</a></Button>
-        : <p className="text-sm text-muted-foreground">Add a valid Google Drive link to preview the resource.</p>}
-    </DialogContent>
-  </Dialog>;
+  const result = safeRichText(note.content);
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) close();
+      }}
+    >
+      <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>
+            {note.title || "Untitled study resource"}
+          </DialogTitle>
+
+          <DialogDescription>
+            Editorial preview
+          </DialogDescription>
+        </DialogHeader>
+
+        {isCmsSlug(slug) ? (
+          <p className="break-all text-sm text-muted-foreground">
+            {slug === storedSlug
+              ? "URL path"
+              : "Proposed URL path"}{" "}
+            <code>{resourcePath(slug)}</code>
+          </p>
+        ) : (
+          <p className="text-sm text-destructive">
+            {CMS_SLUG_ERROR}
+          </p>
+        )}
+
+        {note.description && (
+          <p className="text-sm text-muted-foreground">
+            {note.description}
+          </p>
+        )}
+
+        {result.success === false ? (
+          <div
+            role="alert"
+            className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive"
+          >
+            <p className="font-semibold">
+              Unable to preview rich text content.
+            </p>
+
+            <p className="mt-1">
+              {result.error}
+            </p>
+
+            <p className="mt-2">
+              Close the preview and correct the content
+              before saving or publishing.
+              Your unsaved content has been preserved.
+            </p>
+          </div>
+        ) : (
+          result.html && (
+            <div
+              className="prose prose-sm max-w-none dark:prose-invert"
+              dangerouslySetInnerHTML={{
+                __html: result.html,
+              }}
+            />
+          )
+        )}
+
+        {link ? (
+          <Button asChild variant="outline">
+            <a
+              href={link}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open Resource
+            </a>
+          </Button>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Add a valid Google Drive link to preview
+            the resource.
+          </p>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 function EditorForm({ loaded, duplicate, startPreview }: { loaded?: LoadedNote; duplicate: boolean; startPreview: boolean }) {
   const source = loaded?.note;
+
+const [loadedContent] = useState(() =>
+  safeRichText(source?.content)
+);
+
+const contentLoadError =
+  loadedContent.success === false
+    ? loadedContent.error
+    : null;
   const { role } = useCmsAccess();
   const navigate = useNavigate();
   const client = useQueryClient();
   const [note, setNote] = useState<Partial<CmsNote>>(() => {
     if (!source) return emptyNote;
-    const safeSource = { ...source, content: sanitizeArticleContent(source.content) };
+    const safeSource = {
+  ...source,
+  content:
+    loadedContent.success === true
+      ? loadedContent.html
+      : "",
+};
     if (!duplicate) return safeSource;
     return { ...safeSource, id: undefined, title: `${source.title.slice(0, 190)} (copy)`, slug: undefined,
       status: "draft", published_at: null, external_url: null, canonical_url: null, is_featured: false };
@@ -102,6 +205,11 @@ function EditorForm({ loaded, duplicate, startPreview }: { loaded?: LoadedNote; 
   const otherCurricula = alternatives.data?.filter((item) => item.curriculum_id !== primary) ?? [];
   const save = useMutation({
     mutationFn: async (action: SaveAction) => {
+  if (contentLoadError) {
+    throw new Error(
+      "The stored note content could not be loaded safely. Saving is disabled to prevent data loss."
+    );
+  }
       const status = action === "publish" ? "published" : note.status;
       const scheduled = publishDate ? new Date(publishDate) : null;
       if (scheduled && !Number.isFinite(scheduled.valueOf())) throw new Error("Enter a valid publication date and time.");
@@ -157,7 +265,7 @@ function EditorForm({ loaded, duplicate, startPreview }: { loaded?: LoadedNote; 
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (readonly || save.isPending) return;
+    if (readonly || save.isPending || contentLoadError) return;
     save.mutate("save");
   }
 
@@ -172,9 +280,29 @@ function EditorForm({ loaded, duplicate, startPreview }: { loaded?: LoadedNote; 
       <Link to="/admin/notes" className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground"><ArrowLeft size={15} aria-hidden="true" /> Notes</Link>
       <CmsHeading title={readonly ? "Note details" : label} />
       {source?.review_requested_at && !duplicate && source.status === "draft" && <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">Submitted for editorial review.</p>}
-      {save.error && <CmsError error={save.error} />}
+      {contentLoadError && (
+  <div
+    role="alert"
+    className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive"
+  >
+    <p className="font-semibold">
+      Stored note content could not be loaded safely.
+    </p>
+
+    <p className="mt-1">
+      {contentLoadError}
+    </p>
+
+    <p className="mt-2">
+      Editing and publication are disabled to protect
+      the original stored content.
+    </p>
+  </div>
+)}
+
+{save.error && <CmsError error={save.error} />}
       <form className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]" onSubmit={submit} noValidate>
-        <fieldset disabled={Boolean(readonly) || save.isPending} className="min-w-0 space-y-5">
+        <fieldset disabled={Boolean(readonly) || save.isPending || Boolean(contentLoadError)} className="min-w-0 space-y-5">
           <section className={`${cmsPanel} space-y-4 p-4 sm:p-5`} aria-labelledby="note-essentials">
             <h2 id="note-essentials" className="font-semibold">Essential Content</h2>
             <FieldText label="Note title" value={note.title} onChange={(value) => update("title", value)} maxLength={200} required />
@@ -183,7 +311,7 @@ function EditorForm({ loaded, duplicate, startPreview }: { loaded?: LoadedNote; 
             <div className="space-y-1.5">
               <p id="note-content-label" className="text-sm font-medium">Rich text content *</p>
               <div aria-labelledby="note-content-label" role="group">
-                <Suspense fallback={<CmsLoading />}><RichText theme="snow" modules={toolbar} readOnly={Boolean(readonly) || save.isPending}
+                <Suspense fallback={<CmsLoading />}><RichText className="cms-rich-text" useSemanticHTML={false} theme="snow" modules={toolbar} readOnly={Boolean(readonly) || save.isPending || Boolean(contentLoadError)}
                   value={note.content ?? ""} onChange={(html) => update("content", html)} /></Suspense>
               </div>
             </div>
@@ -247,7 +375,7 @@ function EditorForm({ loaded, duplicate, startPreview }: { loaded?: LoadedNote; 
         </fieldset>
         <section className={`${cmsPanel} space-y-4 p-4 sm:p-5`} aria-labelledby="note-publication">
           <h2 id="note-publication" className="font-semibold">Publication Controls</h2>
-          {canPublish && <fieldset disabled={save.isPending} className="space-y-3">
+          {canPublish && <fieldset disabled={save.isPending || Boolean(contentLoadError)} className="space-y-3">
             <label className="flex gap-2 text-sm"><input type="checkbox" checked={note.is_featured ?? false}
               onChange={(event) => update("is_featured", event.target.checked)} /> Featured note</label>
             <CmsField label="Schedule publication"><Input type="datetime-local" value={publishDate}
@@ -255,18 +383,31 @@ function EditorForm({ loaded, duplicate, startPreview }: { loaded?: LoadedNote; 
             <p className="text-xs text-muted-foreground">Times use your device’s time zone. Leave blank to publish immediately.</p>
           </fieldset>}
           <div className="flex flex-wrap gap-2">
-            {!readonly && <Button type="submit" variant={canPublish && note.status !== "published" ? "outline" : "default"} disabled={save.isPending}>
+            {!readonly && <Button type="submit" variant={canPublish && note.status !== "published" ? "outline" : "default"} disabled={save.isPending || Boolean(contentLoadError)}>
               <Save size={15} className="mr-1.5" aria-hidden="true" />{save.isPending ? "Saving…" : note.status === "draft" ? "Save Draft" : "Save changes"}
             </Button>}
-            <Button type="button" variant="outline" onClick={() => setPreview(true)}><Eye size={16} className="mr-1.5" aria-hidden="true" /> Preview</Button>
-            {canPublish && note.status !== "published" && <Button type="button" disabled={save.isPending} onClick={() => save.mutate("publish")}>
+            <Button
+  type="button"
+  variant="outline"
+  disabled={Boolean(contentLoadError)}
+  onClick={() => setPreview(true)}
+><Eye size={16} className="mr-1.5" aria-hidden="true" /> Preview</Button>
+            {canPublish && note.status !== "published" && <Button type="button" disabled={save.isPending || Boolean(contentLoadError)} onClick={() => save.mutate("publish")}>
               <Send size={15} className="mr-1.5" aria-hidden="true" /> Publish
             </Button>}
-            {!readonly && role === "contributor" && <Button type="button" variant="outline" disabled={save.isPending} onClick={() => save.mutate("review")}>Submit for review</Button>}
+            {!readonly && role === "contributor" && <Button type="button" variant="outline" disabled={save.isPending || Boolean(contentLoadError)} onClick={() => save.mutate("review")}>Submit for review</Button>}
           </div>
         </section>
       </form>
-      <Preview note={note} slug={proposedSlug} storedSlug={storedSlug} open={preview} close={() => setPreview(false)} />
+      {!contentLoadError && (
+  <Preview
+    note={note}
+    slug={proposedSlug}
+    storedSlug={storedSlug}
+    open={preview}
+    close={() => setPreview(false)}
+  />
+)}
       {addingSubject && <AddNoteSubject scope={scope} onSave={selectAddedSubject} close={() => setAddingSubject(false)} />}
     </div>
   );

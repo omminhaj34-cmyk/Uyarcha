@@ -142,3 +142,204 @@
     @apply border-l-4 border-accent pl-6 italic my-6 text-muted-foreground;
   }
 }
+
+/* CMS RESPONSIVE RICH TEXT EDITOR */
+
+.cms-rich-text {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  font-family: var(--font-body);
+}
+
+.cms-rich-text .ql-toolbar.ql-snow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px 12px 0 0;
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+}
+
+.cms-rich-text .ql-toolbar.ql-snow .ql-formats {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 0;
+  max-width: 100%;
+}
+
+.cms-rich-text .ql-container.ql-snow {
+  height: auto;
+  min-width: 0;
+  border: 1px solid hsl(var(--border));
+  border-top: 0;
+  border-radius: 0 0 12px 12px;
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+  font-family: var(--font-body);
+  font-size: 16px;
+}
+
+.cms-rich-text .ql-editor {
+  min-height: 320px;
+  height: auto;
+  padding: 20px;
+  font-size: 16px;
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.cms-rich-text .ql-editor.ql-blank::before {
+  color: hsl(var(--muted-foreground));
+  font-style: normal;
+  left: 20px;
+  right: 20px;
+}
+
+.cms-rich-text .ql-editor img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+
+.cms-rich-text .ql-editor pre,
+.cms-rich-text .ql-editor .ql-code-block-container {
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.cms-rich-text .ql-editor .ql-code-block {
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.cms-rich-text .ql-editor blockquote {
+  border-left: 3px solid hsl(var(--primary));
+  padding-left: 14px;
+  color: hsl(var(--muted-foreground));
+}
+
+.cms-rich-text .ql-editor a {
+  color: hsl(var(--foreground));
+  text-decoration: underline;
+  text-decoration-color: hsl(var(--primary));
+  text-underline-offset: 3px;
+}
+
+.cms-rich-text .ql-toolbar .ql-stroke {
+  stroke: hsl(var(--foreground));
+}
+
+.cms-rich-text .ql-toolbar .ql-fill {
+  fill: hsl(var(--foreground));
+}
+
+.cms-rich-text .ql-toolbar .ql-picker {
+  color: hsl(var(--foreground));
+}
+
+.cms-rich-text .ql-toolbar .ql-picker-options,
+.cms-rich-text .ql-tooltip {
+  background: hsl(var(--popover));
+  color: hsl(var(--popover-foreground));
+  border-color: hsl(var(--border));
+  z-index: 20;
+}
+
+.cms-rich-text .ql-tooltip {
+  max-width: calc(100vw - 48px);
+  white-space: normal;
+}
+
+.cms-rich-text .ql-tooltip input {
+  max-width: 100%;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  border-color: hsl(var(--border));
+}
+
+.cms-rich-text .ql-toolbar button:hover,
+.cms-rich-text .ql-toolbar button.ql-active,
+.cms-rich-text .ql-toolbar .ql-picker-label:hover {
+  background: hsl(var(--secondary));
+  border-radius: 4px;
+}
+
+.cms-rich-text .ql-toolbar button:focus-visible,
+.cms-rich-text .ql-toolbar .ql-picker-label:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+.cms-rich-text .ql-container:focus-within {
+  border-color: hsl(var(--ring));
+}
+
+.cms-rich-text .ql-container.ql-disabled {
+  background: hsl(var(--muted));
+}
+
+.cms-rich-text .ql-disabled .ql-editor {
+  cursor: default;
+}
+
+/* Tablet */
+
+@media (max-width: 1023px) {
+  .cms-rich-text .ql-editor {
+    min-height: 280px;
+    padding: 16px;
+  }
+
+  .cms-rich-text .ql-editor.ql-blank::before {
+    left: 16px;
+    right: 16px;
+  }
+}
+
+/* Mobile */
+
+@media (max-width: 639px) {
+  .cms-rich-text .ql-editor {
+    min-height: 240px;
+    padding: 12px;
+    font-size: 16px;
+    line-height: 1.8;
+  }
+
+  .cms-rich-text .ql-editor.ql-blank::before {
+    left: 12px;
+    right: 12px;
+  }
+
+  .cms-rich-text .ql-toolbar.ql-snow {
+    padding: 8px;
+    gap: 4px;
+  }
+
+  .cms-rich-text .ql-toolbar button {
+    width: 36px;
+    height: 36px;
+    padding: 7px;
+  }
+
+  .cms-rich-text .ql-toolbar .ql-picker {
+    height: 36px;
+  }
+
+  .cms-rich-text .ql-toolbar .ql-picker-label {
+    display: flex;
+    align-items: center;
+  }
+}

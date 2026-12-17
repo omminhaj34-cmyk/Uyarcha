@@ -1,4 +1,5 @@
 import DOMPurify, { type WindowLike } from "dompurify";
+import { normalizeQuillHtml } from "../../shared/normalizeQuillHtml";
 
 const ALLOWED_TAGS = [
   "h1", "h2", "h3", "h4", "h5", "h6",
@@ -24,6 +25,7 @@ function secureLinks(instance: typeof DOMPurify) {
   instance.addHook("afterSanitizeAttributes", (node) => {
     if (node.tagName === "A" && node.getAttribute("href")) {
       node.setAttribute("rel", "noopener noreferrer");
+
       if (!node.getAttribute("target")) {
         node.setAttribute("target", "_blank");
       }
@@ -31,7 +33,9 @@ function secureLinks(instance: typeof DOMPurify) {
   });
 }
 
-if (DOMPurify.isSupported) secureLinks(DOMPurify);
+if (DOMPurify.isSupported) {
+  secureLinks(DOMPurify);
+}
 
 export function configurePrerenderSanitizer(window: WindowLike) {
   purifier = DOMPurify(window);
@@ -39,20 +43,37 @@ export function configurePrerenderSanitizer(window: WindowLike) {
 }
 
 /**
- * Sanitizes rich text article HTML to eliminate XSS vectors
- * while preserving safe typography and media elements.
+ * Normalizes Quill editor markup and sanitizes rich text
+ * while preserving supported typography and media elements.
  */
-export function sanitizeArticleContent(dirtyHtml: string | null | undefined): string {
+export function sanitizeArticleContent(
+  dirtyHtml: string | null | undefined
+): string {
   if (!dirtyHtml) return "";
-  return purifier.sanitize(dirtyHtml, {
+
+  const normalizedHtml = normalizeQuillHtml(dirtyHtml);
+
+  return purifier.sanitize(normalizedHtml, {
     ALLOWED_TAGS,
     ALLOWED_ATTR,
     ADD_ATTR: ["target", "rel"],
   });
 }
 
-export function articleText(html: string | null | undefined): string {
-  const spacedHtml = (html || "").replace(/<\/(?:p|div|h[1-6]|li|blockquote|pre)\s*>|<br\s*\/?>/gi, "$& ");
-  const body = purifier.sanitize(spacedHtml, { ALLOWED_TAGS: [], RETURN_DOM: true });
-  return (body.textContent || "").replace(/\s+/g, " ").trim();
+export function articleText(
+  html: string | null | undefined
+): string {
+  const spacedHtml = (html || "").replace(
+    /<\/(?:p|div|h[1-6]|li|blockquote|pre)\s*>|<br\s*\/?>/gi,
+    "$& "
+  );
+
+  const body = purifier.sanitize(spacedHtml, {
+    ALLOWED_TAGS: [],
+    RETURN_DOM: true
+  });
+
+  return (body.textContent || "")
+    .replace(/\s+/g, " ")
+    .trim();
 }

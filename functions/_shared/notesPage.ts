@@ -1,5 +1,7 @@
 import { directoryPath, serializeJson, SITE_URL } from "../../src/lib/seo";
 import { normalizeDriveLink } from "../../src/lib/driveLink";
+import { sanitizeHtml } from "./sanitizeHtml";
+import { parseFragment, type DefaultTreeAdapterMap } from "parse5";
 import {
   defaultStudySettings, parseStudyPath, publicResourceColumns, readStudyBrowse, resourcePath, studyCrumbs,
   studyPageSize, studyPath, studyResourceMeta, studySlug, trackFilters,
@@ -81,6 +83,10 @@ async function page(context: PagesContext, props: {
   const source = props.ads === false ? template.replace(/<script\b[^>]*src="https:\/\/pagead2\.googlesyndication\.com\/pagead\/js\/adsbygoogle\.js[^"]*"[^>]*>\s*<\/script>/, "") : template;
   const headers = siteHeaders(context.request, "text/html; charset=utf-8", props.noIndex);
   headers.set("Cache-Control", "no-store");
+
+  if (props.status === 503) {
+    headers.set("Retry-After", "60");
+  }
   const initialData = props.data ? `<script type="application/json" id="${props.data.id}">${serializeJson(props.data.value)}</script>` : "";
   const body = source.replace("<title>Uyarcha</title>", () => metadata)
     .replace('<div id="root"></div>', () => `<div id="root">${publicFrame(props.content, props.path)}</div>${initialData}`);
@@ -102,17 +108,56 @@ async function getSettings(context: PagesContext) {
   return data[0] ?? defaultStudySettings;
 }
 
+function notePlainText(html: string): string {
+  type Node = DefaultTreeAdapterMap["childNode"];
+
+  const blocks = new Set([
+    "p", "li", "h1", "h2", "h3",
+    "h4", "h5", "h6", "blockquote", "pre",
+    "ul", "ol", "div",
+  ]);
+
+  function read(node: Node): string {
+    if (node.nodeName === "#text" && "value" in node) {
+      return node.value;
+    }
+
+    if ("tagName" in node) {
+      if (node.tagName === "br") return "\n";
+
+      const text = node.childNodes.map(read).join("");
+
+      return blocks.has(node.tagName)
+        ? text + "\n"
+        : text;
+    }
+
+    return "";
+  }
+
+  return parseFragment(html)
+    .childNodes
+    .map(read)
+    .join("")
+    .trim();
+}
+
 async function resourcePage(context: PagesContext, slug: string, settings: StudySettings) {
   const { data } = await studyRead<StudyResource[]>(context.env, "public_notes", { slug: `eq.${slug}`, limit: "1" });
   const note = data[0];
   if (!note) return unavailable(context, 404);
-  const meta = studyResourceMeta(note);
+
+  const sanitizedContent = sanitizeHtml(note.content);
+
+  const meta = studyResourceMeta({
+    ...note,
+    content: sanitizedContent,
+  });
   const crumbs = [...studyCrumbs(note, trackFilters(note)), { label: note.title, path: resourcePath(note.slug) }];
   const related = note.subject_id ? (await studyRead<ResourceCardData[]>(context.env, "public_notes", {
     select: publicResourceColumns, subject_id: `eq.${note.subject_id}`, id: `neq.${note.id}`, order: "published_at.desc,id", limit: "3",
   }).catch(() => ({ data: [] }))).data : [];
-  const plainText = note.content?.replace(/<(script|style|template|iframe|noscript|svg|math)\b[^>]*>[\s\S]*?<\/\1\s*>|<!--[\s\S]*?-->/gi, "")
-    .replace(/<\/(p|li|h[1-6]|blockquote)>/gi, "\n").replace(/<[^>]*>/g, " ").trim();
+  const plainText = notePlainText(sanitizedContent);
   const body = plainText ? `<p class="max-w-3xl whitespace-pre-wrap">${esc(plainText)}</p>` : "";
   const details = [note.subject_code, note.subject_name, note.category_name, note.module_number && `Module ${note.module_number}`,
     note.exam_session, note.academic_year].filter(Boolean).join(" · ");
@@ -182,11 +227,27 @@ export async function notesPage(context: PagesContext) {
     if (!filters) return await unavailable(context, 404);
     return await browsePage(context, filters, url, await getSettings(context));
   } catch {
-    const statusPath = pathname === "/notes/" ? "/notes/" : "/404.html";
-    const fallback = await asset(context, statusPath);
-    if (pathname === "/notes/" && fallback.ok) return fallback;
-    return unavailable(context, 503).catch(() => new Response("Study resources temporarily unavailable", {
-      status: 503, headers: siteHeaders(context.request, "text/plain; charset=utf-8", true),
-    }));
+    try {
+      return await unavailable(context, 503);
+    } catch {
+      const headers = siteHeaders(
+        context.request,
+        "text/plain; charset=utf-8",
+        true,
+      );
+
+      headers.set("Cache-Control", "no-store");
+      headers.set("Retry-After", "60");
+
+      return new Response(
+        context.request.method === "HEAD"
+          ? null
+          : "Study resources temporarily unavailable",
+        {
+          status: 503,
+          headers,
+        },
+      );
+    }
   }
 }

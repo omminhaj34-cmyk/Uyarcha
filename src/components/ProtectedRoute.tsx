@@ -63,6 +63,19 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
   const isMountedRef = useRef(true);
   const isAccessDeniedRef = useRef(false);
   const authSeqRef = useRef(0);
+  const activeUserIdRef = useRef<string | null>(null);
+
+  const sessionExpiryRef = useRef<number | null>(null);
+  const sessionExpiryTimerRef = useRef<number | null>(null);
+
+  const clearSessionExpiry = useCallback(() => {
+    if (sessionExpiryTimerRef.current !== null) {
+      window.clearTimeout(sessionExpiryTimerRef.current);
+      sessionExpiryTimerRef.current = null;
+    }
+
+    sessionExpiryRef.current = null;
+  }, []);
 
   // Handle client-side lockout countdown
   useEffect(() => {
@@ -80,26 +93,50 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
   // Sign out helper
   const handleSignOut = useCallback(async (reason?: string) => {
     logAuth("Signing out user");
+
+    clearSessionExpiry();
+    activeUserIdRef.current = null;
+
+    authSeqRef.current += 1;
     isAccessDeniedRef.current = false;
-    try {
-      await supabase.auth.signOut();
-    } catch (err) {
-      logAuthError("Error during sign out:", err);
-    }
+
     if (isMountedRef.current) {
       setAccess(null);
       setAuthState("unauthenticated");
       setErrorMessage(null);
+      setPassword("");
       setMfaFactorId(null);
       setMfaQrCode(null);
       setMfaSecret(null);
       setTotpCode("");
+      setIsVerifyingMfa(false);
+      setIsSubmitting(true);
+
       if (reason) {
         toast.info(reason);
       }
     }
+
     queryClient.clear();
-  }, [queryClient]);
+
+    try {
+      const { error } = await supabase.auth.signOut();
+
+      if (error) {
+        throw error;
+      }
+    } catch (err) {
+      logAuthError("Error during sign out:", err);
+
+      if (isMountedRef.current) {
+        toast.error("Local access closed, but server sign-out could not be confirmed.");
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setIsSubmitting(false);
+      }
+    }
+  }, [queryClient, clearSessionExpiry]);
 
   // Check user role in public.profiles and evaluate MFA assurance level
   const verifyAccessAndMfa = useCallback(async (userId: string, userEmail: string, seq: number) => {
@@ -118,6 +155,9 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
       if (profileErr) {
         logAuthError("Profile query failed with error:", profileErr);
         isAccessDeniedRef.current = true;
+        activeUserIdRef.current = null;
+        setAccess(null);
+        queryClient.clear();
         const migrationPending = (profileErr.code === "42703" || profileErr.code === "PGRST204") &&
           profileErr.message.includes("cms_role");
         setErrorMessage(migrationPending
@@ -132,6 +172,9 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
       if (!role) {
         logAuthError("No public.profiles record found for user:", userId);
         isAccessDeniedRef.current = true;
+        activeUserIdRef.current = null;
+        setAccess(null);
+        queryClient.clear();
         setErrorMessage(
           "Your account needs a CMS role. Ask a Super Admin to grant access."
         );
@@ -164,6 +207,21 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
           if (!isMountedRef.current || seq !== authSeqRef.current) return;
           if (confirmed.error || confirmed.data !== role) throw new Error("Supabase could not verify this CMS role.");
           logAuth("AAL2 already achieved. Access granted.");
+          if (
+            sessionExpiryRef.current === null ||
+            sessionExpiryRef.current <= Date.now()
+          ) {
+            ++authSeqRef.current;
+            activeUserIdRef.current = null;
+            clearSessionExpiry();
+            setAccess(null);
+            queryClient.clear();
+            setAuthState("unauthenticated");
+            setErrorMessage("Your session has expired. Please sign in again.");
+            return;
+          }
+
+          activeUserIdRef.current = userId;
           setAuthState("authenticated");
         } else {
           logAuth("AAL1 session: prompting for TOTP code challenge.");
@@ -221,6 +279,9 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
     } catch (err: any) {
       logAuthError("Auth verification unexpected error:", err);
       if (isMountedRef.current && seq === authSeqRef.current) {
+        activeUserIdRef.current = null;
+        setAccess(null);
+        queryClient.clear();
         setErrorMessage(err.message || "Failed to verify administrator privileges.");
         setAuthState("unauthenticated");
       }
@@ -229,7 +290,7 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
         setIsSubmitting(false);
       }
     }
-  }, []);
+  }, [queryClient, clearSessionExpiry]);
 
   // Session check and auth change listener
   useEffect(() => {
@@ -242,9 +303,11 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
         if (!isMountedRef.current) return;
 
         if (event === "SIGNED_OUT" || !session) {
+          clearSessionExpiry();
+          activeUserIdRef.current = null;
           ++authSeqRef.current;
           setAccess(null);
-          if (event === "SIGNED_OUT") queryClient.clear();
+          queryClient.clear();
           if (isAccessDeniedRef.current) {
             logAuth("Preserving access_denied state after sign-out event");
             setAuthState("access_denied");
@@ -262,6 +325,79 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
           event === "USER_UPDATED" ||
           event === "MFA_CHALLENGE_VERIFIED"
         ) {
+          clearSessionExpiry();
+
+          if (
+            activeUserIdRef.current !== null &&
+            activeUserIdRef.current !== session.user.id
+          ) {
+            activeUserIdRef.current = null;
+            setAccess(null);
+            queryClient.clear();
+            setAuthState("checking");
+          }
+
+          const expiresAt = session.expires_at;
+
+          if (
+            typeof expiresAt !== "number" ||
+            !Number.isFinite(expiresAt) ||
+            expiresAt * 1000 <= Date.now()
+          ) {
+            ++authSeqRef.current;
+            activeUserIdRef.current = null;
+            setAccess(null);
+            queryClient.clear();
+            setAuthState("unauthenticated");
+            setErrorMessage("Your session is invalid or has expired. Please sign in again.");
+            return;
+          }
+
+          const expiryTime = expiresAt * 1000;
+          sessionExpiryRef.current = expiryTime;
+
+          const expireSession = () => {
+            if (
+              !isMountedRef.current ||
+              sessionExpiryRef.current !== expiryTime
+            ) {
+              return;
+            }
+
+            const remaining = expiryTime - Date.now();
+
+            if (remaining > 0) {
+              sessionExpiryTimerRef.current = window.setTimeout(
+                expireSession,
+                Math.min(remaining, 2147483647)
+              );
+              return;
+            }
+
+            ++authSeqRef.current;
+            activeUserIdRef.current = null;
+            clearSessionExpiry();
+
+            setAccess(null);
+            setPassword("");
+            setTotpCode("");
+            setMfaFactorId(null);
+            setMfaQrCode(null);
+            setMfaSecret(null);
+            setIsSubmitting(false);
+            setIsVerifyingMfa(false);
+
+            queryClient.clear();
+
+            setAuthState("unauthenticated");
+            setErrorMessage("Your session has expired. Please sign in again.");
+          };
+
+          sessionExpiryTimerRef.current = window.setTimeout(
+            expireSession,
+            Math.min(expiryTime - Date.now(), 2147483647)
+          );
+
           const userId = session.user.id;
           const seq = ++authSeqRef.current;
 
@@ -297,9 +433,12 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
 
     return () => {
       isMountedRef.current = false;
+      activeUserIdRef.current = null;
+      ++authSeqRef.current;
+      clearSessionExpiry();
       subscription.unsubscribe();
     };
-  }, [verifyAccessAndMfa, queryClient]);
+  }, [verifyAccessAndMfa, queryClient, clearSessionExpiry]);
 
   // Inactivity Auto Sign-Out (30 minutes)
   useEffect(() => {

@@ -1,4 +1,4 @@
-import { useState, Suspense, lazy, useMemo } from "react";
+import { useState, Suspense, lazy, useMemo, useRef, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useCmsAccess } from "@/lib/cmsAccess";
 import { CmsHeading } from "@/components/cms/CmsControls";
@@ -19,9 +19,9 @@ import { getImageUrl } from "@/lib/supabase";
 import { categories } from "@/lib/constants";
 import type { Article } from "@/types/post";
 
-import "react-quill/dist/quill.snow.css";
+import "react-quill-new/dist/quill.snow.css";
 
-const ReactQuill = lazy(() => import("react-quill"));
+const ReactQuill = lazy(() => import("react-quill-new"));
 
 const quillModules = {
     toolbar: [
@@ -35,7 +35,7 @@ const quillModules = {
 
 import { slugify } from "@/lib/db";
 import { useAdminPosts, useDeletePost, useSavePost } from "@/hooks/useAdminPosts";
-import { getPostContentForAdmin } from "@/queries/adminPosts";
+import { getPostContentForAdmin, exportAllAdminPosts } from "@/queries/adminPosts";
 import PageLoader from "@/components/PageLoader";
 import ErrorFallback from "@/components/ErrorFallback";
 import { sanitizeArticleContent } from "@/lib/sanitize";
@@ -83,157 +83,118 @@ const AdminArticles = () => {
     const [params, setParams] = useSearchParams();
     const [isModalOpen, setIsModalOpen] = useState(params.has("new"));
     const [editingPost, setEditingPost] = useState<Partial<Article> | null>(null);
-    const [formData, setFormData] = useState<Partial<Article>>(() => ({
-        date: new Date().toISOString().slice(0, 10), category: categories[0], status: "published",
-    }));
+    const initialData = (): Partial<Article> => ({
+        title: "", slug: "", content: "", excerpt: "", author: "Uyarcha Editorial",
+        category: categories[0] || "General", status: "draft", image: "", featured: false,
+    });
+    const [formData, setFormData] = useState<Partial<Article>>(initialData);
     const [tagsInput, setTagsInput] = useState("");
     const [imageFile, setImageFile] = useState<File | null>(null);
-    const [imagePreview, setImagePreview] = useState<string | null>(null);
-
-    const { 
-        data: posts = [] as Partial<Article>[], 
-        isLoading: isPostsLoading, 
-        isError: isPostsError,
-        refetch: refetchPosts
-    } = useAdminPosts(true);
-    
+    const [objectUrl, setObjectUrl] = useState<string | null>(null);
+    const [dateInput, setDateInput] = useState("");
+    const [dateChanged, setDateChanged] = useState(false);
     const [isLoadingContent, setIsLoadingContent] = useState(false);
-
-    const handleExport = () => {
-        const dataStr = JSON.stringify(posts, null, 2);
-        const dataUri = 'data:application/json;charset=utf-8,'+ encodeURIComponent(dataStr);
-        const exportFileDefaultName = `uyarcha_backup_${new Date().toISOString().split('T')[0]}.json`;
-        const linkElement = document.createElement('a');
-        linkElement.setAttribute('href', dataUri);
-        linkElement.setAttribute('download', exportFileDefaultName);
-        linkElement.click();
-        toast.success("Backup exported as JSON");
+    const [loadError, setLoadError] = useState("");
+    const [exporting, setExporting] = useState(false);
+    const request = useRef(0);
+    const saving = useRef(false);
+    const source = useRef<{ post: Partial<Article>; duplicate: boolean } | null>(null);
+    const fileInput = useRef<HTMLInputElement>(null);
+    const { data: posts = [], isLoading: isPostsLoading, isError: isPostsError, refetch: refetchPosts } = useAdminPosts(true);
+    useEffect(() => {
+        if (!imageFile) { setObjectUrl(null); return; }
+        const url = URL.createObjectURL(imageFile);
+        setObjectUrl(url);
+        return () => URL.revokeObjectURL(url);
+    }, [imageFile]);
+    useEffect(() => () => { request.current++; }, []);
+    const imagePreview = imageFile ? objectUrl : formData.image ? getImageUrl(formData.image) : null;
+    const localDate = (value?: string | Date) => {
+        if (!value) return "";
+        const d = new Date(value);
+        if (!Number.isFinite(d.getTime())) return "";
+        return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
     };
-
-    const closeModal = () => {
-        setIsModalOpen(false);
-        if (params.has("new")) setParams({}, { replace: true });
-        setEditingPost(null);
-        setImageFile(null);
-        setImagePreview(null);
-        setIsLoadingContent(false);
-    };
-
-    const saveMutation = useSavePost(editingPost, () => {
+    const handleExport = async () => {
+        if (exporting) return;
+        setExporting(true);
         try {
-            localStorage.removeItem('uyarcha_admin_draft');
-        } catch {
-            // ignore
-        }
+            const rows = await exportAllAdminPosts();
+            const url = URL.createObjectURL(new Blob([JSON.stringify(rows, null, 2)], { type: "application/json" }));
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = `uyarcha_articles_${new Date().toISOString().slice(0, 10)}.json`;
+            document.body.appendChild(link);
+            link.click(); link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            toast.success(`Exported ${rows.length} articles.`);
+        } catch (error) { toast.error(error instanceof Error ? error.message : "Export failed."); }
+        finally { setExporting(false); }
+    };
+    const closeModal = () => {
+        if (saving.current) return;
+        request.current++;
+        setIsModalOpen(false);
+        if (params.has("new")) { const next = new URLSearchParams(params); next.delete("new"); setParams(next, { replace: true }); }
+        setEditingPost(null); setImageFile(null); setIsLoadingContent(false); setLoadError("");
+    };
+    const saveMutation = useSavePost(editingPost, () => {
+        saving.current = false;
         closeModal();
     });
-
     const deleteMutation = useDeletePost();
-
-    const handleDelete = async (id: string) => {
-        if (!window.confirm("Permanently delete this article?")) return;
-        deleteMutation.mutate(id);
-        toast.info("Deleting post...");
+    const handleDelete = (id: string) => {
+        if (role !== "super_admin" || saving.current || deleteMutation.isPending || !id) return;
+        if (window.confirm("Permanently delete this article?")) deleteMutation.mutate(id);
     };
-
-    const handleSave = async (e?: React.FormEvent) => {
-        if (e) e.preventDefault();
-        
-        const title = formData.title?.trim() || "";
-        if (!title) {
-            toast.error("Article title is required.");
-            return;
-        }
-        if (title.length < 3) {
-            toast.error("Title must be at least 3 characters.");
-            return;
-        }
-
-        const content = formData.content?.trim() || "";
-        const strippedContent = content.replace(/<[^>]*>/g, "").trim();
-        if (!content || (!strippedContent && !content.includes("<img"))) {
-            toast.error("Article content is required.");
-            return;
-        }
-
-        const data: Partial<Article> = { ...formData };
-        data.title = title;
-        data.content = sanitizeArticleContent(content);
-        data.category = formData.category || categories[0] || "General";
-        data.tags = tagsInput.split(",").map((t: string) => t.trim()).filter(Boolean);
-        data.author = data.author && !data.author.includes("@") ? data.author : "Uyarcha Editorial";
-        data.excerpt = formData.excerpt?.trim() || "";
-        data.seo_title = formData.seo_title?.trim() || null;
-        data.seo_description = formData.seo_description?.trim() || "";
-        data.seo_keywords = formData.seo_keywords?.trim() || null;
-        data.featured = Boolean(formData.featured);
-
-        const rawSlug = formData.slug?.trim() || title;
-        data.slug = slugify(rawSlug);
-
-        const publishDate = formData.date ? new Date(formData.date).toISOString() : new Date().toISOString();
-        data.publish_date = publishDate;
-
-        if (!data.status) data.status = 'published';
-
-        const now = new Date();
-        const pubDate = new Date(publishDate);
-        if (pubDate > now && data.status !== 'draft') {
-            data.status = 'scheduled';
-        }
-
-        const validation = postSchema.safeParse(data);
-        if (!validation.success) {
-            const firstError = validation.error.issues[0]?.message || "Validation failed";
-            toast.error(firstError);
-            return;
-        }
-
-        saveMutation.mutate({ data, imageFile });
+    const handleSave = (e?: React.FormEvent) => {
+        e?.preventDefault();
+        if (saving.current || isLoadingContent || loadError || saveMutation.isPending) return;
+        try {
+            const title = formData.title?.trim() || "";
+            const content = sanitizeArticleContent(formData.content || "");
+            const body = new DOMParser().parseFromString(content, "text/html").body;
+            if (!body.textContent?.trim() && !body.querySelector("img[src]")) throw new Error("Article content is required.");
+            const status = formData.status || "draft";
+            let publish_date = formData.publish_date ? new Date(formData.publish_date).toISOString() : null;
+            if (dateChanged) publish_date = dateInput ? new Date(dateInput).toISOString() : null;
+            if (status === "scheduled" && (!publish_date || (new Date(publish_date).getTime() <= Date.now() && !(editingPost?.status === "scheduled" && !dateChanged)))) throw new Error("Select a future publication date.");
+            if (status === "published" && publish_date && new Date(publish_date).getTime() > Date.now()) throw new Error("Use Scheduled status for future publication, or clear the date to publish now.");
+            const validation = postSchema.safeParse({ ...formData, title, content, status, publish_date,
+                slug: formData.slug || slugify(title).slice(0, 120).replace(/-+$/, ""),
+                tags: tagsInput.split(",").map(t => t.trim()).filter(Boolean),
+                author: formData.author || "Uyarcha Editorial",
+            });
+            if (!validation.success) throw new Error(validation.error.issues[0]?.message || "Validation failed.");
+            saving.current = true;
+            saveMutation.mutate({ data: validation.data, imageFile, postId: editingPost?.id }, {
+                onSettled: () => { saving.current = false; },
+            });
+        } catch (error) { saving.current = false; toast.error(error instanceof Error ? error.message : "Invalid article."); }
     };
-
     const openModal = async (post?: Partial<Article>, duplicate = false) => {
-        setIsModalOpen(true);
-        if (post) {
-            const postDate = (String(post.publish_date || post.date || new Date().toISOString())).split("T")[0];
-            const dataBase = duplicate ? { ...post, id: undefined, title: post.title + " (Copy)", slug: "", status: "draft" as const } : post;
-            
-            setFormData({ ...dataBase, date: postDate, content: sanitizeArticleContent(dataBase.content) });
-            setEditingPost(duplicate ? null : post);
-            setImagePreview(getImageUrl(post?.image || ""));
-            
-            setIsLoadingContent(true);
-            const fullPost = await getPostContentForAdmin(post.id);
-            setIsLoadingContent(false);
-            
-            if (fullPost) {
-                 setFormData(prev => ({ ...prev, content: sanitizeArticleContent(fullPost.content), excerpt: fullPost.excerpt, author: fullPost.author ?? prev.author, seo_title: fullPost.seo_title, seo_description: fullPost.seo_description, seo_keywords: fullPost.seo_keywords }));
-                 setTagsInput(fullPost.tags?.join(", ") || "");
+        if (saving.current || saveMutation.isPending) return;
+        const token = ++request.current;
+        source.current = post ? { post, duplicate } : null;
+        setImageFile(null); setTagsInput(""); setLoadError(""); setDateChanged(false);
+        setIsModalOpen(true); setEditingPost(post && !duplicate ? post : null);
+        setFormData(initialData()); setDateInput("");
+        setIsLoadingContent(Boolean(post));
+        if (!post) return;
+        try {
+            if (!post.id) throw new Error("Article ID is required.");
+            const full = await getPostContentForAdmin(post.id);
+            if (token !== request.current) return;
+            const merged = { ...post, ...full, content: sanitizeArticleContent(full.content || "") } as Partial<Article>;
+            if (duplicate) {
+                merged.id = undefined; merged.slug = ""; merged.title = `${post.title || "Article"} (Copy)`; merged.status = "draft"; merged.publish_date = undefined; merged.featured = false;
             }
-
-        } else {
-            setEditingPost(null);
-            const today = new Date().toISOString().split("T")[0];
-            
-            const initialData: Partial<Article> = {
-                title: "",
-                slug: "",
-                excerpt: "",
-                content: "",
-                author: "Uyarcha Editorial",
-                date: today,
-                category: categories[0],
-                image: "",
-                status: "published" as const,
-                featured: false,
-                publish_date: new Date().toISOString(),
-            };
-
-            setFormData(initialData);
-            setImagePreview(null);
-            setTagsInput("");
-        }
+            setFormData(merged); setDateInput(localDate(merged.publish_date)); setTagsInput(merged.tags?.join(", ") || "");
+        } catch (error) {
+            if (token === request.current) setLoadError(error instanceof Error ? error.message : "Unable to load article.");
+        } finally { if (token === request.current) setIsLoadingContent(false); }
     };
+    const editorBlocked = isLoadingContent || Boolean(loadError) || saveMutation.isPending;
 
     const stats = useMemo(() => {
         return {
@@ -244,14 +205,14 @@ const AdminArticles = () => {
         };
     }, [posts]);
 
-    if (isPostsLoading) return <PageLoader message="Syncing dashboard metrics..." hideNavbar={true} hideFooter={true} />;
-    if (isPostsError) return <ErrorFallback message="Failed to connect to database." onRetry={refetchPosts} />;
+    if (isPostsLoading && !isModalOpen) return <PageLoader message="Syncing dashboard metrics..." hideNavbar={true} hideFooter={true} />;
+    if (isPostsError && !posts.length && !isModalOpen) return <ErrorFallback message="Failed to connect to database." onRetry={refetchPosts} />;
 
     return (
         <div className="space-y-5">
             <CmsHeading title="Articles" action={
                 <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={handleExport} className="inline-flex items-center gap-2 rounded-lg border bg-card px-4 py-2.5 text-sm font-semibold hover:bg-muted">
+                    <button type="button" onClick={handleExport} disabled={exporting} className="inline-flex items-center gap-2 rounded-lg border bg-card px-4 py-2.5 text-sm font-semibold hover:bg-muted">
                         <Download size={16} /> Export JSON
                     </button>
                     <button type="button" onClick={() => openModal()} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90">
@@ -353,15 +314,15 @@ const AdminArticles = () => {
                                                 <tr key={post.id} className="hover:bg-muted/30 transition-colors group">
                                                     <td className="py-4 px-6">
                                                         <div className="flex items-center gap-4">
-                                                            <img 
-                                                                src={post.image || "/placeholder.svg"} 
+                                                            <img
+                                                                src={post.image ? getImageUrl(post.image) : "/placeholder.svg"}
                                                                 alt={post.title || "Article thumbnail"}
-                                                                onError={(e) => { (e.target as HTMLImageElement).src = "/placeholder.svg"; }} 
-                                                                className="w-12 h-12 rounded-lg object-cover bg-muted shrink-0 border border-border/60" 
+                                                                onError={(e) => { if (!e.currentTarget.src.endsWith("/placeholder.svg")) e.currentTarget.src = "/placeholder.svg"; }}
+                                                                className="w-12 h-12 rounded-lg object-cover bg-muted shrink-0 border border-border/60"
                                                             />
                                                             <div className="min-w-0 flex-1">
-                                                                <div 
-                                                                    className="font-bold text-sm sm:text-base text-foreground truncate" 
+                                                                <div
+                                                                    className="font-bold text-sm sm:text-base text-foreground truncate"
                                                                     title={post.title}
                                                                 >
                                                                     {post.title || "Untitled Article"}
@@ -387,29 +348,29 @@ const AdminArticles = () => {
 
                                                     <td className="py-4 px-6 text-right whitespace-nowrap">
                                                         <div className="flex items-center justify-end gap-1.5">
-                                                            <button 
+                                                            <button
                                                                 type="button"
-                                                                onClick={() => openModal(post, true)} 
-                                                                className="p-2 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors" 
+                                                                onClick={() => openModal(post, true)}
+                                                                className="p-2 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors"
                                                                 title="Duplicate article"
                                                                 aria-label={`Duplicate ${post.title}`}
                                                             >
                                                                 <Copy size={16} />
                                                             </button>
-                                                            <button 
+                                                            <button
                                                                 type="button"
-                                                                onClick={() => openModal(post)} 
-                                                                className="p-2 text-muted-foreground hover:text-accent hover:bg-secondary rounded-lg transition-colors" 
+                                                                onClick={() => openModal(post)}
+                                                                className="p-2 text-muted-foreground hover:text-accent hover:bg-secondary rounded-lg transition-colors"
                                                                 title="Edit article"
                                                                 aria-label={`Edit ${post.title}`}
                                                             >
                                                                 <Edit size={16} />
                                                             </button>
                                                             {role === "super_admin" && (
-                                                            <button 
+                                                            <button
                                                                 type="button"
-                                                                onClick={() => handleDelete(post.id as string)} 
-                                                                className="p-2 text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors" 
+                                                                onClick={() => handleDelete(post.id as string)}
+                                                                className="p-2 text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors"
                                                                 title="Delete article"
                                                                 aria-label={`Delete ${post.title}`}
                                                             >
@@ -435,47 +396,48 @@ const AdminArticles = () => {
                                             <h2 className="text-xl font-black text-foreground">{editingPost ? "Edit Article" : "Draft New Content"}</h2>
                                             <p className="text-[10px] text-muted-foreground uppercase font-black mt-0.5">Slug: {formData.slug || 'auto-generated'}</p>
                                         </div>
-                                        <button onClick={closeModal} className="p-2 hover:bg-muted rounded-full transition-colors" aria-label="Close modal">
+                                        <button onClick={closeModal} disabled={saveMutation.isPending} className="p-2 hover:bg-muted rounded-full transition-colors" aria-label="Close modal">
                                             <X size={20} />
                                         </button>
                                     </div>
 
                                     <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-6 sm:p-8 space-y-8">
-                                        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                                        {loadError && <div role="alert" className="text-red-600">{loadError} <button type="button" onClick={() => { if (source.current) void openModal(source.current.post, source.current.duplicate); }}>Retry</button></div>}
+                                        <fieldset disabled={editorBlocked} className="grid grid-cols-1 md:grid-cols-3 gap-8">
                                             <div className="md:col-span-2 space-y-6">
                                                 <div>
                                                     <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground block mb-2">Title</label>
-                                                    <input 
-                                                        value={formData.title || ""} 
-                                                        onChange={(e) => setFormData({ ...formData, title: e.target.value })} 
-                                                        className="w-full text-2xl sm:text-3xl font-black bg-transparent border-b border-border pb-2 outline-none placeholder:text-muted-foreground focus:border-accent transition-colors" 
-                                                        placeholder="Title of your story..." 
-                                                        required 
+                                                    <input
+                                                        value={formData.title || ""}
+                                                        onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                                                        className="w-full text-2xl sm:text-3xl font-black bg-transparent border-b border-border pb-2 outline-none placeholder:text-muted-foreground focus:border-accent transition-colors"
+                                                        placeholder="Title of your story..."
+                                                        required
                                                     />
                                                 </div>
 
                                                 <div>
                                                     <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground block mb-2">Excerpt</label>
-                                                    <textarea 
-                                                        value={formData.excerpt || ""} 
-                                                        onChange={(e) => setFormData({ ...formData, excerpt: e.target.value })} 
+                                                    <textarea
+                                                        value={formData.excerpt || ""}
+                                                        onChange={(e) => setFormData({ ...formData, excerpt: e.target.value })}
                                                         rows={2}
-                                                        className="w-full bg-muted/20 border border-border rounded-xl p-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-accent" 
-                                                        placeholder="Brief summary or excerpt of your article..." 
+                                                        className="w-full bg-muted/20 border border-border rounded-xl p-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-accent"
+                                                        placeholder="Brief summary or excerpt of your article..."
                                                     />
                                                 </div>
 
                                                 <div>
                                                     <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground block mb-2">Content</label>
-                                                    <div className="border border-border rounded-2xl overflow-hidden min-h-[400px] relative bg-card">
+                                                    <div className="border border-border rounded-2xl min-w-0 relative bg-card">
                                                         {isLoadingContent && (
                                                             <div className="absolute inset-0 z-10 bg-background/50 backdrop-blur-sm flex items-center justify-center font-bold text-muted-foreground">
-                                                                <div className="w-5 h-5 border-2 border-accent border-t-transparent rounded-full animate-spin mr-2" /> 
+                                                                <div className="w-5 h-5 border-2 border-accent border-t-transparent rounded-full animate-spin mr-2" />
                                                                 Loading full content...
                                                             </div>
                                                         )}
                                                         <Suspense fallback={<PageLoader />}>
-                                                            <ReactQuill value={formData.content || ""} onChange={(val) => setFormData({ ...formData, content: val })} modules={quillModules} className="border-none ql-custom" />
+                                                            <ReactQuill readOnly={editorBlocked} value={formData.content || ""} onChange={(val) => setFormData(prev => ({ ...prev, content: val }))} modules={quillModules} className="border-none ql-custom cms-rich-text" useSemanticHTML={false} />
                                                         </Suspense>
                                                     </div>
                                                 </div>
@@ -489,6 +451,9 @@ const AdminArticles = () => {
                                                         <option value="draft">Draft Only</option>
                                                         <option value="scheduled">Scheduled</option>
                                                     </select>
+                                                    <label className="block mt-3 text-xs">Publication date and time (local)</label>
+                                                    <input type="datetime-local" value={dateInput} onChange={e => { setDateInput(e.target.value); setDateChanged(true); }} className="w-full bg-background border rounded-xl p-3 text-sm" />
+                                                    <p className="text-xs mt-1">Leave blank to publish now, or select a future date for Scheduled.</p>
                                                 </div>
                                                 <div>
                                                     <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground block mb-2">Category</label>
@@ -498,11 +463,11 @@ const AdminArticles = () => {
                                                 </div>
                                                 <div>
                                                     <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground block mb-2">Tags (Comma-separated)</label>
-                                                    <input 
-                                                        value={tagsInput} 
-                                                        onChange={(e) => setTagsInput(e.target.value)} 
-                                                        placeholder="React, TypeScript, Web..." 
-                                                        className="w-full bg-background border border-border rounded-xl p-3 text-xs font-medium" 
+                                                    <input
+                                                        value={tagsInput}
+                                                        onChange={(e) => setTagsInput(e.target.value)}
+                                                        placeholder="React, TypeScript, Web..."
+                                                        className="w-full bg-background border border-border rounded-xl p-3 text-xs font-medium"
                                                     />
                                                 </div>
                                                 <div>
@@ -511,17 +476,19 @@ const AdminArticles = () => {
                                                         {imagePreview ? <img src={imagePreview} className="w-full h-full object-cover" alt="Cover preview" /> : <div className="w-full h-full flex items-center justify-center text-muted-foreground italic text-xs">No image</div>}
                                                     </div>
                                                     <input
+                                                        ref={fileInput}
                                                         type="file"
-                                                        accept="image/*"
+                                                        accept="image/jpeg,image/png,image/webp,image/gif"
                                                         onChange={(e) => {
                                                             if (e.target.files && e.target.files[0]) {
                                                                 const file = e.target.files[0];
+                                                                if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type) || file.size > 5 * 1024 * 1024 || !file.size) { toast.error("Choose a JPEG, PNG, WebP or GIF up to 5 MB."); e.target.value = ""; return; }
                                                                 setImageFile(file);
-                                                                setImagePreview(URL.createObjectURL(file));
                                                             }
                                                         }}
                                                         className="w-full text-xs"
                                                     />
+                                                    <button type="button" className="text-xs text-red-600 mt-2" onClick={() => { setImageFile(null); setFormData(prev => ({ ...prev, image: "" })); if (fileInput.current) fileInput.current.value = ""; }}>Remove cover image</button>
                                                 </div>
                                                 <div className="flex items-center gap-3 bg-background p-3 rounded-xl border border-border">
                                                     <input type="checkbox" id="featured" checked={formData.featured} onChange={(e) => setFormData({ ...formData, featured: e.target.checked })} />
@@ -534,18 +501,18 @@ const AdminArticles = () => {
                                                     <input value={formData.seo_keywords || ""} onChange={(e) => setFormData({ ...formData, seo_keywords: e.target.value })} className="w-full bg-background border border-border rounded-xl p-3 text-xs" placeholder="Keywords (comma separated)..." />
                                                 </div>
                                             </div>
-                                        </div>
+                                        </fieldset>
                                     </form>
 
-                                    <div className="p-6 border-t border-border bg-card flex justify-between items-center">
-                                        <span className="text-xs text-muted-foreground font-medium italic">Save often to prevent loss.</span>
-                                        <div className="flex gap-3">
-                                            <button onClick={closeModal} className="px-6 py-2 border rounded-xl font-bold text-sm hover:bg-muted transition-colors">Dismiss</button>
-                                            <button 
+                                    <div className="shrink-0 min-w-0 p-3 sm:p-6 border-t border-border bg-card flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
+                                        <span className="min-w-0 text-xs text-muted-foreground font-medium italic">Save often to prevent loss.</span>
+                                        <div className="grid grid-cols-2 sm:flex gap-2 sm:gap-3 w-full sm:w-auto min-w-0">
+                                            <button onClick={closeModal} disabled={saveMutation.isPending} className="min-w-0 min-h-[44px] px-3 sm:px-6 py-2 border rounded-xl font-bold text-sm hover:bg-muted transition-colors">Dismiss</button>
+                                            <button
                                                 type="button"
-                                                onClick={() => handleSave()} 
-                                                disabled={saveMutation.isPending} 
-                                                className="px-8 py-2.5 bg-accent text-white rounded-xl font-bold text-sm hover:opacity-90 shadow-lg shadow-accent/20 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                                                onClick={() => handleSave()}
+                                                disabled={editorBlocked}
+                                                className="min-w-0 min-h-[44px] px-3 sm:px-8 py-2.5 bg-accent text-white rounded-xl font-bold text-sm hover:opacity-90 shadow-lg shadow-accent/20 flex items-center justify-center gap-1.5 sm:gap-2 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
                                             >
                                                 {saveMutation.isPending ? (
                                                     <>
@@ -555,7 +522,7 @@ const AdminArticles = () => {
                                                 ) : (
                                                     <>
                                                         <Save size={18} />
-                                                        <span>{editingPost ? "Update Story" : formData.status === 'draft' ? "Save Draft" : "Publish Story"}</span>
+                                                        <span>{editingPost ? "Update Story" : formData.status === 'draft' ? "Save Draft" : formData.status === "scheduled" ? "Schedule Story" : "Publish Story"}</span>
                                                     </>
                                                 )}
                                             </button>

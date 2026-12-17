@@ -1,5 +1,18 @@
 {
   "version": 1,
-  "include": ["/admin", "/admin/*", "/notes", "/notes/*", "/sitemap.xml", "/notes-sitemap.xml", "/jobs/*", "/jobs-sitemap.xml"],
+  "include": [
+    "/",
+    "/blog",
+    "/blog/*",
+    "/article/*",
+    "/admin",
+    "/admin/*",
+    "/notes",
+    "/notes/*",
+    "/sitemap.xml",
+    "/notes-sitemap.xml",
+    "/jobs/*",
+    "/jobs-sitemap.xml"
+  ],
   "exclude": []
 }

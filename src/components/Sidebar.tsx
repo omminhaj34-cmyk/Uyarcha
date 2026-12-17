@@ -8,14 +8,22 @@ import { recentSidebarPostsKey, trendingSidebarPostsKey } from "@/queries/postKe
 
 const Sidebar = () => {
   const { data: recentPosts = [] } = useQuery({
-    queryKey: recentSidebarPostsKey,
-    queryFn: () => getPublishedPosts()
-  });
+  queryKey: recentSidebarPostsKey,
+  queryFn: () => getPublishedPosts(),
+  staleTime: 0,
+  refetchOnMount: true,
+  refetchOnWindowFocus: true,
+  refetchOnReconnect: true,
+});
 
-  const { data: trendingPosts = [] } = useQuery({
-    queryKey: trendingSidebarPostsKey,
-    queryFn: () => getTrendingPosts(5)
-  });
+const { data: trendingPosts = [] } = useQuery({
+  queryKey: trendingSidebarPostsKey,
+  queryFn: () => getTrendingPosts(5),
+  staleTime: 0,
+  refetchOnMount: true,
+  refetchOnWindowFocus: true,
+  refetchOnReconnect: true,
+});
 
   return (
     <aside className="space-y-8">

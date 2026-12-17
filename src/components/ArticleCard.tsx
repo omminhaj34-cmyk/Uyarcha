@@ -18,6 +18,32 @@ const ArticleCard = ({ article, variant = "default" }: ArticleCardProps) => {
   const heroImg = getImageUrl(article.image, "hero") || '/placeholder.svg';
   const cardImg = getImageUrl(article.image, "card") || '/placeholder.svg';
   const thumbImg = getImageUrl(article.image, "thumbnail") || '/placeholder.svg';
+  const originalImg = getImageUrl(article.image);
+
+const handleImageError = (
+  event: React.SyntheticEvent<HTMLImageElement>
+) => {
+  const image = event.currentTarget;
+  const placeholder = new URL(
+    "/placeholder.svg",
+    window.location.origin
+  ).href;
+
+  const original = originalImg
+    ? new URL(originalImg, window.location.origin).href
+    : "";
+
+  if (image.src === placeholder) {
+    return;
+  }
+
+  if (original && image.src !== original) {
+    image.src = original;
+    return;
+  }
+
+  image.src = placeholder;
+};
 
   const queryClient = useQueryClient();
   const handlePrefetch = () => {
@@ -31,7 +57,7 @@ const ArticleCard = ({ article, variant = "default" }: ArticleCardProps) => {
     return (
       <Link to={href} onMouseEnter={handlePrefetch} className="group block">
         <div className="relative overflow-hidden rounded-xl aspect-[16/9]">
-          <img src={heroImg} alt={article.title} onError={(e) => { e.currentTarget.src = '/placeholder.svg'; }} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
+          <img src={heroImg} alt={article.title} onError={handleImageError} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
           <div className="absolute inset-0 bg-gradient-to-t from-primary/80 to-transparent" />
           <div className="absolute bottom-0 left-0 right-0 p-6">
             <span className="inline-block px-3 py-1 text-xs font-semibold rounded-full bg-accent text-accent-foreground mb-3">{article.category}</span>
@@ -52,7 +78,7 @@ const ArticleCard = ({ article, variant = "default" }: ArticleCardProps) => {
   if (variant === "compact") {
     return (
       <Link to={href} onMouseEnter={handlePrefetch} className="group flex gap-4 items-start">
-        <img src={thumbImg} alt={article.title} onError={(e) => { e.currentTarget.src = '/placeholder.svg'; }} className="w-24 h-24 rounded-lg object-cover flex-shrink-0" loading="lazy" />
+        <img src={thumbImg} alt={article.title} onError={handleImageError} className="w-24 h-24 rounded-lg object-cover flex-shrink-0" loading="lazy" />
         <div>
           <span className="text-xs font-medium text-accent">{article.category}</span>
           <h3 className="font-display text-base font-semibold text-foreground group-hover:text-accent transition-colors leading-snug mt-1">{article.title}</h3>
@@ -65,7 +91,7 @@ const ArticleCard = ({ article, variant = "default" }: ArticleCardProps) => {
   return (
     <Link to={href} onMouseEnter={handlePrefetch} className="group block bg-card rounded-xl border border-border overflow-hidden hover:shadow-lg transition-shadow">
       <div className="aspect-[16/9] overflow-hidden">
-        <img src={cardImg} alt={article.title} onError={(e) => { e.currentTarget.src = '/placeholder.svg'; }} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
+        <img src={cardImg} alt={article.title} onError={handleImageError} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
       </div>
       <div className="p-5">
         <span className="text-xs font-semibold text-accent">{article.category}</span>

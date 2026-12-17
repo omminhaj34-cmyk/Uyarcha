@@ -8,26 +8,81 @@ import { DriveResourceLink, StudyBreadcrumbs, StudyCardGrid, StudyResourceCard, 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trackPortalEvent } from "@/lib/portalAnalytics";
-import { sanitizeArticleContent } from "@/lib/sanitize";
+import { safeRichText } from "@/lib/safeRichText";
 import { SITE_URL } from "@/lib/seo";
 import { publicStudyStaleTime, resourcePath, studyCrumbs, studyLevels, studyResourceMeta, studySlug, trackFilters, type StudyResource } from "@/lib/study";
 import { getRelatedStudyResources, getStudyResource, getStudySettings, studySettingsKey } from "@/lib/studyApi";
 import NotFound from "@/pages/NotFound";
 
-function NoteContent({ note }: { note: StudyResource }) {
+function NoteContent({ note, retry }: {
+  note: StudyResource;
+  retry: () => void;
+}) {
+  const richText = safeRichText(note.content);
+  const contentValid = richText.success === true;
   const settings = useQuery({ queryKey: studySettingsKey, queryFn: getStudySettings });
   const related = useQuery({
     queryKey: ["study-related", note.subject_id, note.id],
     queryFn: ({ signal }) => getRelatedStudyResources(note.subject_id, note.id, signal),
-    enabled: Boolean(note.subject_id),
+    enabled: Boolean(note.subject_id) && contentValid,
     staleTime: publicStudyStaleTime,
     retry: false,
   });
   const { id, category_kind } = note;
   const category = category_kind ? { resource_type: category_kind } : {};
   useEffect(() => {
-    trackPortalEvent("note_view", category_kind ? { resource_type: category_kind } : {}, id);
-  }, [id, category_kind]);
+    if (!contentValid) return;
+
+    trackPortalEvent(
+      "note_view",
+      category_kind
+        ? { resource_type: category_kind }
+        : {},
+      id
+    );
+  }, [id, category_kind, contentValid]);
+
+  if (richText.success === false) {
+    return (
+      <Layout>
+        <Seo
+          title="Study resource temporarily unavailable | Uyarcha"
+          noIndex={true}
+        />
+
+        <div className="container max-w-3xl space-y-6 py-12">
+          <div
+            role="alert"
+            className="rounded-xl border border-border bg-card p-6"
+          >
+            <h1 className="text-2xl font-bold">
+              Study resource temporarily unavailable
+            </h1>
+
+            <p className="mt-3 text-muted-foreground">
+              We couldn't display this study resource.
+              Please try again later.
+            </p>
+
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Button
+                variant="outline"
+                onClick={retry}
+              >
+                Try again
+              </Button>
+
+              <Button asChild variant="outline">
+                <Link to="/notes/">
+                  Browse study materials
+                </Link>
+              </Button>
+            </div>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
 
   const trail = studyCrumbs(note, trackFilters(note));
   const breadcrumbs = [...trail, { label: note.title, path: resourcePath(note.slug) }];
@@ -63,7 +118,14 @@ function NoteContent({ note }: { note: StudyResource }) {
               </a>
             </Button>
           </section>
-          {note.content && <div className="prose prose-slate dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: sanitizeArticleContent(note.content) }} />}
+          {richText.html && (
+            <div
+              className="prose prose-slate dark:prose-invert max-w-none"
+              dangerouslySetInnerHTML={{
+                __html: richText.html,
+              }}
+            />
+          )}
           {note.tags.length > 0 && <ul aria-label="Topics" className="flex flex-wrap gap-2">
             {note.tags.map((tag) => <li key={tag}><Link to={`/notes/?search=${encodeURIComponent(tag)}`} className="rounded-full border px-3 py-1 text-sm hover:text-accent">{tag}</Link></li>)}
           </ul>}
@@ -88,9 +150,25 @@ export default function NoteResource() {
     retry: false, staleTime: 10_000, refetchOnWindowFocus: true,
   });
   if (!valid || (note.isSuccess && !note.data)) return <NotFound />;
-  if (note.data) return <NoteContent key={slug} note={note.data} />;
+  if (note.data) {
+    return (
+      <NoteContent
+        key={slug}
+        note={note.data}
+        retry={() => {
+          void note.refetch();
+        }}
+      />
+    );
+  }
   return (
     <Layout>
+      {note.isError && (
+        <Seo
+          title="Study resource temporarily unavailable | Uyarcha"
+          noIndex={true}
+        />
+      )}
       <div className="container max-w-5xl space-y-4 py-10">
         {note.isError ? <><p role="alert">The study resource is temporarily unavailable.</p><Button variant="outline" onClick={() => note.refetch()}>Try again</Button></>
           : <><Skeleton className="h-12 w-3/4" /><Skeleton className="h-32 w-full" /></>}

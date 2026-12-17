@@ -1,62 +1,322 @@
-import { SITE_URL } from "../../src/lib/seo";
-import { asset, escapeMarkup, siteHeaders, studyRead, type PagesContext } from "./pages";
+import {
+  SITE_URL,
+  publicPages,
+  articlePath,
+} from "../../src/lib/seo";
+
+import {
+  escapeMarkup,
+  siteHeaders,
+  studyRead,
+  type PagesContext,
+} from "./pages";
+
+import { readSitemapPosts } from "./postQueries";
 
 const batchSize = 1000;
-const xmlDeclaration = '<?xml version="1.0" encoding="UTF-8"?>';
-const sitemapNamespace = 'xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
-type StudyIndexRow = { path: string; updated_at: string };
 
-function response(context: PagesContext, xml: string, status = 200) {
-  const headers = siteHeaders(context.request, "application/xml; charset=utf-8");
+const xmlDeclaration =
+  '<?xml version="1.0" encoding="UTF-8"?>';
+
+const sitemapNamespace =
+  'xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
+
+type StudyIndexRow = {
+  path: string;
+  updated_at: string;
+};
+
+// Generate an XML response
+function response(
+  context: PagesContext,
+  xml: string,
+  status = 200,
+) {
+  const headers = siteHeaders(
+    context.request,
+    "application/xml; charset=utf-8",
+    status >= 400,
+  );
+
   headers.set("Cache-Control", "no-store");
-  return new Response(context.request.method === "HEAD" ? null : xml, { headers, status });
+
+  if (status === 503) {
+    headers.set("Retry-After", "60");
+  }
+
+  return new Response(
+    context.request.method === "HEAD"
+      ? null
+      : xml,
+    { headers, status },
+  );
 }
 
-function liveRows(context: PagesContext, offset = 0) {
-  return studyRead<StudyIndexRow[]>(context.env, "study_index", {
-    select: "path,updated_at", order: "path", offset: String(offset), limit: String(batchSize),
-  }, true);
+// Generate a URL sitemap
+function urlset(urls: string) {
+  return `${xmlDeclaration}
+<urlset ${sitemapNamespace}>
+${urls}
+</urlset>
+`;
 }
 
+// Generate an individual URL entry
+function urlNode(
+  path: string,
+  updatedAt?: string,
+) {
+  const url = new URL(path, SITE_URL);
+
+  if (url.origin !== SITE_URL) {
+    throw new Error("Invalid sitemap URL origin.");
+  }
+
+  const date = updatedAt
+    ? new Date(updatedAt)
+    : null;
+
+  const lastmod =
+    date && Number.isFinite(date.getTime())
+      ? `<lastmod>${date.toISOString()}</lastmod>`
+      : "";
+
+  return `  <url><loc>${escapeMarkup(
+    url.href,
+  )}</loc>${lastmod}</url>`;
+}
+
+// Read current notes indexing settings
+async function notesEnabled(
+  context: PagesContext,
+) {
+  const { data } = await studyRead<
+    Array<{ notes_index_enabled: boolean }>
+  >(
+    context.env,
+    "site_settings",
+    {
+      select: "notes_index_enabled",
+      id: "eq.1",
+      limit: "1",
+    },
+  );
+
+  return data[0]?.notes_index_enabled !== false;
+}
+
+// Read live notes
+function liveRows(
+  context: PagesContext,
+  offset = 0,
+) {
+  return studyRead<StudyIndexRow[]>(
+    context.env,
+    "study_index",
+    {
+      select: "path,updated_at",
+      order: "path",
+      offset: String(offset),
+      limit: String(batchSize),
+    },
+    true,
+  );
+}
+
+// Generate notes sitemap entries
 function nodes(rows: StudyIndexRow[]) {
-  return rows.map((item) =>
-    `  <url><loc>${escapeMarkup(new URL(item.path, SITE_URL).href)}</loc><lastmod>${new Date(item.updated_at).toISOString()}</lastmod></url>`).join("\n");
+  return rows
+    .map((item) =>
+      urlNode(item.path, item.updated_at),
+    )
+    .join("\n");
 }
 
-export async function combinedSitemap(context: PagesContext) {
-  const fallback = await asset(context, "/sitemap.xml");
-  if (!fallback.ok) return fallback;
-  let xml = await fallback.text();
+// Main dynamic sitemap
+export async function combinedSitemap(
+  context: PagesContext,
+) {
   try {
-    const { data } = await studyRead<Array<{ notes_index_enabled: boolean }>>(context.env, "site_settings", {
-      select: "notes_index_enabled", id: "eq.1", limit: "1",
+    const [posts, enabled] = await Promise.all([
+      readSitemapPosts(context),
+      notesEnabled(context),
+    ]);
+
+    const corePaths = Object.keys(publicPages)
+      .filter(
+        (path) => path !== "/notes/" || enabled,
+      );
+
+    const articlePaths = posts.map((post) => {
+      if (
+        !post.slug ||
+        post.slug === "." ||
+        post.slug === ".." ||
+        /[/\\]/.test(post.slug) ||
+        [...post.slug].some((character) => {
+          const code = character.charCodeAt(0);
+          return code <= 0x1f || code === 0x7f;
+        })
+      ) {
+        throw new Error("Invalid article slug.");
+      }
+
+      return articlePath(post.slug);
     });
-    const enabled = data[0]?.notes_index_enabled !== false;
-    if (!enabled) xml = xml.replace(`  <url><loc>${SITE_URL}/notes/</loc></url>\n`, "");
-    else if (!xml.includes(`<loc>${SITE_URL}/notes/</loc>`)) {
-      xml = xml.replace("</urlset>", `  <url><loc>${SITE_URL}/notes/</loc></url>\n</urlset>`);
+
+    const paths = [
+      ...new Set([
+        ...corePaths,
+        ...articlePaths,
+      ]),
+    ];
+
+    const mainNodes = paths
+      .map((path) => urlNode(path))
+      .join("\n");
+
+    if (paths.length > 50000) {
+      throw new Error(
+        "Main sitemap requires pagination.",
+      );
     }
-    if (!enabled || new URL(context.request.url).searchParams.get("static") === "1") return response(context, xml);
+
+    const mainOnly =
+      new URL(context.request.url)
+        .searchParams.get("static") === "1";
+
+    if (!enabled || mainOnly) {
+      return response(
+        context,
+        urlset(mainNodes),
+      );
+    }
 
     const indexed = await liveRows(context);
-    const pageCount = Math.ceil((Number.isFinite(indexed.count) ? indexed.count : indexed.data.length) / batchSize);
-    if (pageCount <= 1) return response(context, xml.replace("</urlset>", `${nodes(indexed.data)}\n</urlset>`));
-    const pages = ["/sitemap.xml?static=1", ...Array.from({ length: pageCount }, (_, i) => `/notes-sitemap.xml?page=${i + 1}`)];
-    return response(context, `${xmlDeclaration}\n<sitemapindex ${sitemapNamespace}>\n${pages.map((path) =>
-      `  <sitemap><loc>${escapeMarkup(SITE_URL + path)}</loc></sitemap>`).join("\n")}\n</sitemapindex>\n`);
-  } catch {
-    return response(context, xml);
+
+    if (!Number.isFinite(indexed.count)) {
+      throw new Error(
+        "Unable to determine notes sitemap size.",
+      );
+    }
+
+    const pageCount = Math.ceil(
+      indexed.count / batchSize,
+    );
+
+    if (
+      pageCount <= 1 &&
+      paths.length + indexed.data.length <= 50000
+    ) {
+      return response(
+        context,
+        urlset(
+          [
+            mainNodes,
+            nodes(indexed.data),
+          ].filter(Boolean).join("\n"),
+        ),
+      );
+    }
+
+    const pages = [
+      "/sitemap.xml?static=1",
+      ...Array.from(
+        { length: pageCount },
+        (_, index) =>
+          `/notes-sitemap.xml?page=${index + 1}`,
+      ),
+    ];
+
+    if (pageCount > 10000) {
+      throw new Error(
+        "Notes sitemap page limit exceeded.",
+      );
+    }
+
+    const sitemapNodes = pages
+      .map(
+        (path) =>
+          `  <sitemap><loc>${escapeMarkup(
+            SITE_URL + path,
+          )}</loc></sitemap>`,
+      )
+      .join("\n");
+
+    return response(
+      context,
+      `${xmlDeclaration}
+<sitemapindex ${sitemapNamespace}>
+${sitemapNodes}
+</sitemapindex>
+`,
+    );
+  } catch (error) {
+    console.error(
+      "[Uyarcha Sitemap] Rendering failed:",
+      error,
+    );
+
+    return response(
+      context,
+      urlset(""),
+      503,
+    );
   }
 }
 
-export async function notesSitemap(context: PagesContext) {
-  const page = Number(new URL(context.request.url).searchParams.get("page") || "1");
-  const xml = (urls: string) => `${xmlDeclaration}\n<urlset ${sitemapNamespace}>\n${urls}\n</urlset>\n`;
-  if (!Number.isSafeInteger(page) || page < 1 || page > 10000) return response(context, xml(""), 404);
+// Paginated notes sitemap
+export async function notesSitemap(
+  context: PagesContext,
+) {
+  const page = Number(
+    new URL(context.request.url)
+      .searchParams.get("page") || "1",
+  );
+
+  if (
+    !Number.isSafeInteger(page) ||
+    page < 1 ||
+    page > 10000
+  ) {
+    return response(
+      context,
+      urlset(""),
+      404,
+    );
+  }
+
   try {
-    const indexed = await liveRows(context, (page - 1) * batchSize);
-    return response(context, xml(nodes(indexed.data)), page > 1 && !indexed.data.length ? 404 : 200);
-  } catch {
-    return response(context, xml(""), 503);
+    if (!(await notesEnabled(context))) {
+      return response(
+        context,
+        urlset(""),
+        404,
+      );
+    }
+
+    const indexed = await liveRows(
+      context,
+      (page - 1) * batchSize,
+    );
+
+    return response(
+      context,
+      urlset(nodes(indexed.data)),
+      page > 1 && !indexed.data.length
+        ? 404
+        : 200,
+    );
+  } catch (error) {
+    console.error(
+      "[Uyarcha Notes Sitemap] Rendering failed:",
+      error,
+    );
+
+    return response(
+      context,
+      urlset(""),
+      503,
+    );
   }
 }

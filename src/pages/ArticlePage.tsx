@@ -13,7 +13,8 @@ import { relatedPostsKey } from "@/queries/postKeys";
 import PageLoader from "@/components/PageLoader";
 import ErrorFallback from "@/components/ErrorFallback";
 import { Facebook, Linkedin, Link2, Clock, Eye, Calendar, User } from "lucide-react";
-import { articleText, sanitizeArticleContent } from "@/lib/sanitize";
+import { articleText } from "@/lib/sanitize";
+import { safeRichText } from "@/lib/safeRichText";
 
 const XIcon = ({ className }: { className?: string }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
@@ -27,34 +28,64 @@ const ArticlePage = () => {
   const { slug = "" } = useParams();
   const { data: post, isLoading, isError, refetch } = useArticle(slug);
 
+  const richText = safeRichText(post?.content);
+  const contentValid = richText.success === true;
+
   const { data: relatedPosts = [] } = useQuery({
     queryKey: relatedPostsKey(post?.category, post?.id),
     queryFn: () => getRelatedPosts(post?.category || "", post?.id || ""),
-    enabled: !!post,
+    enabled: !!post && contentValid,
   });
 
   // Feature 2: View Counter with Session Guard
   useEffect(() => {
-    if (post?.id) {
+    if (post?.id && contentValid) {
       const viewedKey = `viewed_${post.id}`;
       if (!sessionStorage.getItem(viewedKey)) {
         incrementViews(post.id);
         sessionStorage.setItem(viewedKey, 'true');
       }
     }
-  }, [post?.id]);
+  }, [post?.id, contentValid]);
 
   if (isLoading) return <PageLoader message="Opening the article..." />;
   
   if (!post) {
     return (
         <Layout>
-            <Seo title={isError ? "Article unavailable | Uyarcha" : "Article not found | Uyarcha"} noIndex={!isError} />
+            <Seo title={isError ? "Article unavailable | Uyarcha" : "Article not found | Uyarcha"} noIndex={true} />
             <ErrorFallback 
                 message={isError ? "We couldn't load this article. Please try again." : "We couldn't find the article you're looking for."}
                 onRetry={refetch}
             />
         </Layout>
+    );
+  }
+
+  if (richText.success === false) {
+    return (
+      <Layout>
+        <Seo
+          title="Article temporarily unavailable | Uyarcha"
+          noIndex={true}
+        />
+
+        <div className="container max-w-3xl py-12">
+          <ErrorFallback
+            message="This article is temporarily unavailable. Please try again later."
+            onRetry={refetch}
+          />
+
+          <div className="mt-6 text-center">
+            <Link
+              to="/blog/"
+              className="text-sm font-semibold text-accent hover:underline"
+            >
+              Browse other articles
+            </Link>
+          </div>
+        </div>
+      </Layout>
     );
   }
 
@@ -69,7 +100,7 @@ const ArticlePage = () => {
     }
   };
 
-  const bodyText = articleText(post.content);
+  const bodyText = articleText(richText.html);
   const excerpt = articleText(post.seo_description || post.excerpt) || bodyText;
   const description = excerpt.length > 160 ? `${excerpt.slice(0, 157).trimEnd()}…` : excerpt;
   const image = getImageUrl(post.image);
@@ -155,7 +186,7 @@ const ArticlePage = () => {
               className="prose prose-lg dark:prose-invert max-w-none
                 prose-headings:font-display prose-headings:font-bold 
                 prose-p:leading-relaxed prose-img:rounded-xl"
-              dangerouslySetInnerHTML={{ __html: sanitizeArticleContent(post.content) }}
+              dangerouslySetInnerHTML={{ __html: richText.html }}
             />
 
 

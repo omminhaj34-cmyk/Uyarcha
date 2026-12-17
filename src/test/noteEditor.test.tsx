@@ -22,7 +22,7 @@ vi.mock("@/lib/studyApi", async (importOriginal) => ({
   ...await importOriginal<typeof StudyApi>(),
   useStudyModules: () => ({ data: [], isPending: false }),
 }));
-vi.mock("react-quill", () => ({
+vi.mock("react-quill-new", () => ({
   default: ({ value, onChange }: { value: string; onChange: (html: string) => void }) => (
     <textarea aria-label="Rich text content" value={value} onChange={(event) => onChange(event.target.value)} />
   ),
@@ -236,5 +236,374 @@ it("rejects empty rich text before calling the API", async () => {
   await fillEssentials("<p>&nbsp;<br></p><script>bad()</script>");
   fireEvent.click(screen.getByRole("button", { name: "Publish" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Enter rich text content.");
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});
+const oversizedNoteHtml =
+  "<p>" + "a".repeat(500_001) + "</p>";
+
+const nestedNoteHtml =
+  "<div>".repeat(110) +
+  "Nested study content" +
+  "</div>".repeat(110);
+
+function mockStoredNote(content: string) {
+  mocks.getNote.mockResolvedValue({
+    note: {
+      id: "protected-note",
+      title: "Stored study guide",
+      slug: "stored-study-guide",
+      description: "Existing study material",
+      content,
+      tags: [],
+      status: "draft",
+      external_url: drive,
+      published_at: null,
+      updated_at: "2026-12-13T00:00:00Z",
+    },
+    curriculum: {},
+    subjectCode: null,
+    placements: [],
+  });
+}
+
+it("rejects oversized content when saving a draft", async () => {
+  openEditor();
+
+  await fillEssentials(oversizedNoteHtml);
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Save Draft",
+    })
+  );
+
+  expect(
+    await screen.findByRole("alert")
+  ).toHaveTextContent("too large");
+
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});
+
+it("rejects excessively nested content when publishing", async () => {
+  openEditor();
+
+  await fillEssentials(nestedNoteHtml);
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Publish",
+    })
+  );
+
+  expect(
+    await screen.findByRole("alert")
+  ).toHaveTextContent("nested");
+
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});
+
+it("preserves unsaved content after validation failure", async () => {
+  openEditor();
+
+  await fillEssentials(
+    oversizedNoteHtml,
+    "Unsaved engineering note"
+  );
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Save Draft",
+    })
+  );
+
+  await screen.findByRole("alert");
+
+  expect(
+    screen.getByLabelText("Note title *")
+  ).toHaveValue("Unsaved engineering note");
+
+  expect(
+    screen.getByLabelText(
+      "Rich text content",
+      { selector: "textarea" }
+    )
+  ).toHaveValue(oversizedNoteHtml);
+
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});
+
+it("allows saving after invalid content is corrected", async () => {
+  openEditor();
+
+  await fillEssentials(oversizedNoteHtml);
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Save Draft",
+    })
+  );
+
+  await screen.findByRole("alert");
+
+  expect(mocks.rpc).not.toHaveBeenCalled();
+
+  fireEvent.change(
+    screen.getByLabelText(
+      "Rich text content",
+      { selector: "textarea" }
+    ),
+    {
+      target: {
+        value: "<p>Corrected study content.</p>",
+      },
+    }
+  );
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Save Draft",
+    })
+  );
+
+  await screen.findByRole("heading", {
+    name: "Notes table",
+  });
+
+  expect(mocks.rpc).toHaveBeenCalledTimes(1);
+
+  expect(mocks.rpc).toHaveBeenCalledWith(
+    "cms_save_note",
+    expect.objectContaining({
+      p_note: expect.objectContaining({
+        content: "<p>Corrected study content.</p>",
+      }),
+    })
+  );
+});
+
+it("handles oversized stored content without crashing", async () => {
+  mockStoredNote(oversizedNoteHtml);
+
+  openEditor("/admin/notes/edit/protected-note");
+
+  expect(
+    await screen.findByRole("alert")
+  ).toHaveTextContent(
+    "Stored note content could not be loaded safely"
+  );
+
+  expect(
+    screen.getByRole("button", {
+      name: "Save Draft",
+    })
+  ).toBeDisabled();
+
+  expect(
+    screen.getByRole("button", {
+      name: "Publish",
+    })
+  ).toBeDisabled();
+
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});
+
+it("blocks editing of excessively nested stored content", async () => {
+  mockStoredNote(nestedNoteHtml);
+
+  openEditor("/admin/notes/edit/protected-note");
+
+  expect(
+    await screen.findByRole("alert")
+  ).toHaveTextContent("nested");
+
+  expect(
+    screen.getByLabelText("Note title *")
+  ).toBeDisabled();
+
+  expect(
+    screen.getByRole("button", {
+      name: "Save Draft",
+    })
+  ).toBeDisabled();
+
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});
+
+it("blocks duplication of invalid stored content", async () => {
+  mockStoredNote(oversizedNoteHtml);
+
+  openEditor(
+    "/admin/notes/new?duplicate=protected-note"
+  );
+
+  expect(
+    await screen.findByRole("alert")
+  ).toHaveTextContent(
+    "Stored note content could not be loaded safely"
+  );
+
+  expect(
+    screen.getByRole("button", {
+      name: "Save Draft",
+    })
+  ).toBeDisabled();
+
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});
+
+it("handles oversized preview content safely", async () => {
+  openEditor();
+
+  await fillEssentials(oversizedNoteHtml);
+
+  expect(
+    screen.queryByRole("alert")
+  ).not.toBeInTheDocument();
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Preview",
+    })
+  );
+
+  const dialog = await screen.findByRole("dialog");
+
+  expect(
+    within(dialog).getByRole("alert")
+  ).toHaveTextContent(
+    "Unable to preview rich text content"
+  );
+
+  expect(
+    within(dialog).getByRole("alert")
+  ).toHaveTextContent("too large");
+
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});
+
+it("handles excessively nested preview content safely", async () => {
+  openEditor();
+
+  await fillEssentials(nestedNoteHtml);
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Preview",
+    })
+  );
+
+  const dialog = await screen.findByRole("dialog");
+
+  expect(
+    within(dialog).getByRole("alert")
+  ).toHaveTextContent("nested");
+
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});
+
+it("preserves unsaved content after closing a failed preview", async () => {
+  openEditor();
+
+  await fillEssentials(oversizedNoteHtml);
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Preview",
+    })
+  );
+
+  const dialog = await screen.findByRole("dialog");
+
+  expect(
+    within(dialog).getByRole("alert")
+  ).toBeVisible();
+
+  fireEvent.click(
+    within(dialog).getByRole("button", {
+      name: "Close",
+    })
+  );
+
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("dialog")
+    ).not.toBeInTheDocument()
+  );
+
+  expect(
+    screen.getByLabelText(
+      "Rich text content",
+      { selector: "textarea" }
+    )
+  ).toHaveValue(oversizedNoteHtml);
+
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});
+
+it("preserves Malayalam content during preview and saving", async () => {
+  openEditor();
+
+  const content =
+    "<p>മലയാളം പഠന കുറിപ്പുകൾ.</p>";
+
+  await fillEssentials(content);
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Preview",
+    })
+  );
+
+  const dialog = await screen.findByRole("dialog");
+
+  expect(
+    within(dialog).getByText(
+      "മലയാളം പഠന കുറിപ്പുകൾ."
+    )
+  ).toBeVisible();
+
+  fireEvent.click(
+    within(dialog).getByRole("button", {
+      name: "Close",
+    })
+  );
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Save Draft",
+    })
+  );
+
+  await screen.findByRole("heading", {
+    name: "Notes table",
+  });
+
+  expect(mocks.rpc).toHaveBeenCalledWith(
+    "cms_save_note",
+    expect.objectContaining({
+      p_note: expect.objectContaining({
+        content,
+      }),
+    })
+  );
+});
+
+it("preserves the 120 KB Notes save limit", async () => {
+  openEditor();
+
+  await fillEssentials(
+    "<p>" + "a".repeat(120_001) + "</p>"
+  );
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Save Draft",
+    })
+  );
+
+  expect(
+    await screen.findByRole("alert")
+  ).toHaveTextContent("120 KB");
+
   expect(mocks.rpc).not.toHaveBeenCalled();
 });
