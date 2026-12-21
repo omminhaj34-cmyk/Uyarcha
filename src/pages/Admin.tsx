@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { getImageUrl } from "@/lib/supabase";
 import { categories } from "@/lib/constants";
-import { DEFAULT_ARTICLE_AUTHOR } from "@/lib/siteConfig";
+import { DEFAULT_ARTICLE_AUTHOR, SITE_TIME_ZONE } from "@/lib/siteConfig";
 import { useStudySettings } from "@/lib/studyApi";
 import type { Article } from "@/types/post";
 
@@ -48,7 +48,7 @@ const formatDate = (dateValue?: string | Date) => {
     try {
         const d = new Date(dateValue);
         if (isNaN(d.getTime())) return typeof dateValue === "string" ? dateValue.split("T")[0] : "—";
-        return d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+        return d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: SITE_TIME_ZONE });
     } catch {
         return typeof dateValue === "string" ? dateValue.split("T")[0] : "—";
     }

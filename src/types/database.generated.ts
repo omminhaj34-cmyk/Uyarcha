@@ -910,6 +910,7 @@ export type Database = {
       posts: {
         Row: {
           author: string | null;
+          author_id: string | null;
           category: string | null;
           content: string;
           created_at: string | null;
@@ -932,6 +933,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           author?: string | null;
+          author_id?: string | null;
           category?: string | null;
           content: string;
           created_at?: string | null;
@@ -953,6 +955,7 @@ export type Database = {
         };
         Update: {
           author?: string | null;
+          author_id?: string | null;
           category?: string | null;
           content?: string;
           created_at?: string | null;
@@ -972,7 +975,15 @@ export type Database = {
           updated_at?: string | null;
           views?: number | null;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "posts_author_id_fkey";
+            columns: ["author_id"];
+            isOneToOne: false;
+            referencedRelation: "authors";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       profiles: {
         Row: {

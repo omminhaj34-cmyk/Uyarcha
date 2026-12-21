@@ -52,6 +52,7 @@ interface TestPost {
   status: string;
   deleted: boolean | null;
   publish_date: string;
+  updated_at?: string | null;
 }
 
 interface TestNote {
@@ -128,6 +129,7 @@ function articleUrl(slug: string) {
 let posts: TestPost[];
 let notes: TestNote[];
 let notesEnabled: boolean;
+let certificatesVisible: boolean;
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -141,6 +143,7 @@ beforeEach(() => {
   posts = [makePost()];
   notes = [makeNote(1)];
   notesEnabled = true;
+  certificatesVisible = true;
 
   mocks.studyRead.mockImplementation(
     async (
@@ -153,6 +156,7 @@ beforeEach(() => {
           data: [
             {
               notes_index_enabled: notesEnabled,
+              certificates_visible: certificatesVisible,
             },
           ],
           count: 1,
@@ -572,6 +576,31 @@ describe("Dynamic article sitemap", () => {
     expect(urls).toContain(
       articleUrl(preferred)
     );
+  });
+
+  it("uses article updated_at for lastmod, omits static lastmod, and excludes hidden/noindex routes", async () => {
+    const UPDATED = "2026-12-16T08:30:00.000Z";
+    posts = [makePost({ updated_at: UPDATED })];
+    certificatesVisible = false;
+    notesEnabled = false;
+
+    const response = await combinedSitemap(context());
+    const xml = await response.text();
+    const doc = parseXml(xml);
+    const urls = Array.from(doc.getElementsByTagName("url"));
+
+    const homeNode = urls.find((node) => node.getElementsByTagName("loc")[0]?.textContent === `${SITE_URL}/`);
+    expect(homeNode).toBeDefined();
+    expect(homeNode?.getElementsByTagName("lastmod")).toHaveLength(0);
+
+    const articleNode = urls.find(
+      (node) => node.getElementsByTagName("loc")[0]?.textContent === articleUrl(posts[0].slug),
+    );
+    expect(articleNode?.getElementsByTagName("lastmod")[0]?.textContent).toBe(UPDATED);
+
+    const allLocs = urls.map((node) => node.getElementsByTagName("loc")[0]?.textContent);
+    expect(allLocs).not.toContain(`${SITE_URL}/certificates/`);
+    expect(allLocs).not.toContain(`${SITE_URL}/notes/`);
   });
 
   it("excludes admin routes from normal sitemap output", async () => {

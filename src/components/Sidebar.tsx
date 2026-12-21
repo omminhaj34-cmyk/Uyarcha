@@ -5,6 +5,7 @@ import { categories, allTags, getPublishedPosts, getTrendingPosts } from "@/lib/
 import { TrendingUp, Eye } from "lucide-react";
 import { articlePath } from "@/lib/seo";
 import { buildSupabaseSrcSet, imageAltFallback } from "@/lib/imageUtils";
+import { formatDisplayDate, SHOW_VIEW_COUNTS } from "@/lib/siteConfig";
 import { recentSidebarPostsKey, trendingSidebarPostsKey } from "@/queries/postKeys";
 
 interface SidebarProps {
@@ -48,11 +49,15 @@ const { data: trendingPosts = [] } = useQuery({
                  <h4 className="text-sm font-semibold text-card-foreground group-hover:text-accent transition-colors line-clamp-2 leading-snug mb-1">{post.title}</h4>
                  <div className="flex items-center gap-2 text-[10px] text-muted-foreground uppercase tracking-wider font-bold">
                      <span>{post.category}</span>
-                     <span>•</span>
-                     <div className="flex items-center gap-1">
-                         <Eye size={10} />
-                         <span>{post.views || 0}</span>
-                     </div>
+                     {SHOW_VIEW_COUNTS && (
+                       <>
+                         <span>•</span>
+                         <div className="flex items-center gap-1">
+                             <Eye size={10} />
+                             <span>{post.views || 0}</span>
+                         </div>
+                       </>
+                     )}
                  </div>
                </Link>
              ))}
@@ -84,7 +89,7 @@ const { data: trendingPosts = [] } = useQuery({
                   />
                   <div>
                   <h4 className="text-sm font-medium text-card-foreground group-hover:text-accent transition-colors line-clamp-2 leading-snug">{post.title || 'Untitled'}</h4>
-                  <span className="text-xs text-muted-foreground mt-1 block">{new Date(post.publish_date).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}</span>
+                  <span className="text-xs text-muted-foreground mt-1 block">{formatDisplayDate(post.publish_date, "month-day")}</span>
                   </div>
               </Link>
               ))}

@@ -90,7 +90,7 @@ async function prerender() {
       .filter(({ post }) => !post.canonicalSlug)
       .map(({ pathname, post }) => ({
         path: pathname,
-        lastmod: String(post.updated_at || post.publish_date || post.created_at || "") || undefined,
+        lastmod: post.updated_at ? String(post.updated_at) : undefined,
       })),
   ];
 
@@ -100,10 +100,21 @@ async function prerender() {
     return;
   }
 
-  const template = fs.readFileSync(path.join(dist, "index.html"), "utf8");
+  const templatePath = path.join(dist, "index.html");
+  const savedTemplatePath = path.join(dist, "_notes-template");
+  let template = fs.readFileSync(templatePath, "utf8");
+  if (
+    (!template.includes("<title>Uyarcha</title>") || !template.includes('<div id="root"></div>')) &&
+    fs.existsSync(savedTemplatePath)
+  ) {
+    template = fs.readFileSync(savedTemplatePath, "utf8");
+  }
+  if (!template.includes("<title>Uyarcha</title>") || !template.includes('<div id="root"></div>')) {
+    throw new Error("Base dist/index.html template not found. Run vite build first.");
+  }
   const { clientId, privateTemplate } = readAdSenseConfig(template);
   const renderPage = await createPageRenderer(posts, settings);
-  fs.writeFileSync(path.join(dist, "_notes-template"), template);
+  fs.writeFileSync(savedTemplatePath, template);
   fs.writeFileSync(path.join(dist, "_build-settings.json"), JSON.stringify({
     ads_enabled: settings.ads_enabled,
     notes_index_enabled: settings.notes_index_enabled,

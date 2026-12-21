@@ -2,6 +2,7 @@ import { cmsBuckets, detectMediaType, imageBytesLimit, type CmsBucket } from "..
 import type { PostgrestError } from "@supabase/supabase-js";
 import type { CmsRole } from "@/lib/cmsAccess";
 import { supabase } from "@/lib/supabase";
+import { SITE_TIME_ZONE } from "@/lib/siteConfig";
 import { requireData, requireRpcData } from "@/lib/studyApi";
 import type { CategoryKind, StudyLevel, StudyTrack } from "@/lib/study";
 import { noteSchema } from "@/lib/validations/note";
@@ -104,7 +105,7 @@ export const cmsCategoryKey = ["cms-note-categories"] as const;
 export const cmsCurriculumOptionsKey = (level: CurriculumLevel, parent?: string) => ["cms-curriculum-options", level, parent] as const;
 
 export function cmsDate(date: string | null) {
-  return date ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(date)) : "—";
+  return date ? new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: SITE_TIME_ZONE }).format(new Date(date)) : "—";
 }
 
 function filterPattern(search: string) {

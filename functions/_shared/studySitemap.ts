@@ -187,7 +187,7 @@ export async function combinedSitemap(
       }
 
       const path = articlePath(post.slug);
-      const lastmod = post.updated_at || post.publish_date || undefined;
+      const lastmod = post.updated_at || undefined;
       if (lastmod) {
         lastmodByPath.set(path, lastmod);
       }

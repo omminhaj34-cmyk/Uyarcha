@@ -63,6 +63,14 @@ try {
       "Sitemap URL must resolve to canonical public HTML: " + url.href);
     assert.ok(!canonicalUrls.has(file), "Duplicate sitemap URL: " + url.href);
     canonicalUrls.set(file, url.href);
+    if (!url.pathname.startsWith("/article/")) {
+      const urlElement = location.parentElement;
+      assert.equal(
+        urlElement?.getElementsByTagNameNS(namespace, "lastmod").length ?? 0,
+        0,
+        "Static sitemap entries must omit <lastmod>: " + url.href,
+      );
+    }
   }
   for (const pathname of Object.keys(staticPages)) {
     if (pathname === "/notes/" && !notesIndexEnabled) continue;
@@ -126,6 +134,10 @@ for (const file of pages) {
       canonical = canonicalUrls.get(`article/${preferredSlug}/index.html`);
     }
     assert.ok(canonical, file + " must be represented in the sitemap");
+    if (canonicalUrls.has(file)) {
+      const robotsContent = document.querySelector('meta[name="robots"]')?.getAttribute("content") || "";
+      assert.doesNotMatch(robotsContent, /\bnoindex\b/i, file + " is in sitemap.xml so it must not be noindex");
+    }
     assert.equal(document.querySelectorAll('link[rel="canonical"]').length, 1, file);
     assert.equal(document.querySelector('link[rel="canonical"]')?.getAttribute("href"), canonical, file);
     assert.equal(document.querySelector('meta[property="og:url"]')?.getAttribute("content"), canonical, file);

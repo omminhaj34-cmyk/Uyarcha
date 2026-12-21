@@ -1,3 +1,5 @@
+import type { AuthorProfile } from "../lib/siteConfig";
+
 export const PUBLIC_POST_STATUSES = ["published", "scheduled"] as const;
 
 export interface Article{
@@ -31,6 +33,10 @@ created_at:string|Date
 updated_at?:string|Date
 
 author?:string
+
+author_id?:string|null
+
+author_profile?:AuthorProfile|null
 
 readTime?:string
 

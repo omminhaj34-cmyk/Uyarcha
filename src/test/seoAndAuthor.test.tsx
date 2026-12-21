@@ -12,11 +12,13 @@ import { publicAuthorPage } from "../../functions/_shared/authorPage";
 import type { PagesContext } from "../../functions/_shared/pages";
 
 const authorMocks = vi.hoisted(() => ({
+  getAuthorById: vi.fn(),
   getAuthorBySlug: vi.fn(),
   getPostsByAuthorSlug: vi.fn(),
 }));
 
 vi.mock("@/queries/authors", () => ({
+  getAuthorById: authorMocks.getAuthorById,
   getAuthorBySlug: authorMocks.getAuthorBySlug,
   getPostsByAuthorSlug: authorMocks.getPostsByAuthorSlug,
 }));
@@ -197,5 +199,33 @@ describe("SEO JSON-LD, dateModified, and author pages", () => {
     expect(response.status).toBe(200);
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
     expect(html).toContain("<h2>Duplicate body heading</h2>");
+  });
+
+  it("uses linked authors table profile over legacy text, formats dates in Asia/Kolkata, and renders Updated date in SSR", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([{ ads_enabled: false }]))));
+
+    const response = await renderArticle(pagesContext("/article/modern-react-seo/"), {
+      ...sampleArticle,
+      author: "Uyarcha Editorial",
+      publish_date: "2026-12-01T20:00:00Z", // 2026-12-02 01:30 IST
+      updated_at: "2026-12-18T12:00:00Z",   // 2026-12-18 17:30 IST
+      author_id: "author-uuid-1",
+      author_profile: {
+        id: "author-uuid-1",
+        slug: "uyarcha-team",
+        name: "Uyarcha Team",
+        role: "Editorial & Engineering Team",
+        bio: "Author profile bio from DB.",
+      },
+    });
+    const html = await response.text();
+
+    expect(html).toContain('href="/author/uyarcha-team/"');
+    expect(html).toContain("Author profile bio from DB.");
+    expect(html).toContain('"name":"Uyarcha Team"');
+    expect(html).toContain('"url":"https://uyarcha.tech/author/uyarcha-team/"');
+    expect(html.split('id="article-page-data"')[0]).not.toContain("Uyarcha Editorial");
+    expect(html).toContain("December 2, 2026");
+    expect(html).toContain("Updated December 18, 2026");
   });
 });

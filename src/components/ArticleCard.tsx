@@ -7,13 +7,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getPostBySlug } from "@/queries/posts";
 import { articlePath } from "@/lib/seo";
 import { postKey } from "@/queries/postKeys";
+import { DEFAULT_ARTICLE_AUTHOR, formatDisplayDate } from "@/lib/siteConfig";
 interface ArticleCardProps {
   article: Article;
   variant?: "default" | "featured" | "compact";
 }
 
 const ArticleCard = ({ article, variant = "default" }: ArticleCardProps) => {
-  const dateStr = new Date(article.publish_date || article.date || "").toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+  const dateStr = formatDisplayDate(article.publish_date || article.date || "", "long");
+  const authorDisplay = article.author_profile?.name || article.author || DEFAULT_ARTICLE_AUTHOR;
   const href = articlePath(article.slug);
 
   const heroImg = getImageUrl(article.image, "hero") || '/placeholder.svg';
@@ -82,7 +84,7 @@ const handleImageError = (
             <span className="inline-block px-3 py-1 text-xs font-semibold rounded-full bg-accent text-accent-foreground mb-3">{article.category}</span>
             <h2 className="font-display text-2xl md:text-3xl font-bold text-primary-foreground leading-tight mb-2">{article.title}</h2>
             <div className="flex items-center gap-3 text-sm text-primary-foreground/70">
-              <span>{article.author}</span>
+              <span>{authorDisplay}</span>
               <span>•</span>
               <span>{dateStr}</span>
               <span>•</span>
@@ -139,7 +141,7 @@ const handleImageError = (
         <h3 className="font-display text-xl font-bold text-card-foreground mt-2 mb-2 leading-snug group-hover:text-accent transition-colors">{article.title}</h3>
         <p className="text-sm text-muted-foreground line-clamp-2 mb-3">{article.excerpt}</p>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span className="font-medium">{article.author}</span>
+          <span className="font-medium">{authorDisplay}</span>
           <span>•</span>
           <span>{dateStr}</span>
           <span>•</span>

@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import Layout from "@/components/Layout";
 import Seo from "@/components/Seo";
 import { trackPortalEvent } from "@/lib/portalAnalytics";
-import { EXTERNAL_APPLY_REL, applicationLink, isCurrentJob, jobIdPattern, jobMeta, verifiedPostingDetails } from "@/lib/jobPages";
+import { EXTERNAL_APPLY_REL, applicationLink, indiaDate, isCurrentJob, jobIdPattern, jobMeta, verifiedPostingDetails } from "@/lib/jobPages";
 import { getPublishedJob } from "@/queries/jobs";
 import type { Job } from "@/types/job";
 
@@ -52,7 +52,7 @@ export default function JobDetails() {
             {posting && <p>Originally posted <time dateTime={posting.date_posted}>{posting.date_posted}</time>
               {posting.city ? ` · ${posting.city}, India` : " · Open to remote applicants in India"}</p>}
             {job.application_deadline && <p>Application deadline <time dateTime={job.application_deadline}>{job.application_deadline}</time> (India time)</p>}
-            {job.last_verified_at && <p>Employer link checked <time dateTime={job.last_verified_at}>{job.last_verified_at.slice(0, 10)}</time></p>}
+            {job.last_verified_at && <p>Employer link checked <time dateTime={job.last_verified_at}>{indiaDate(new Date(job.last_verified_at))}</time></p>}
             <div className="flex flex-wrap items-center gap-3">
               {link && (
                 <a

@@ -5,9 +5,11 @@ import {
   serializeJson,
 } from "../../src/lib/seo";
 import {
-  authorSlug,
   DEFAULT_ARTICLE_AUTHOR,
   DEFAULT_ARTICLE_AUTHOR_BIO,
+  formatDisplayDate,
+  isUpdatedAfterPublished,
+  resolveArticleAuthor,
 } from "../../src/lib/siteConfig";
 import {
   buildSupabaseSrcSet,
@@ -169,10 +171,16 @@ export async function renderArticle(
     ? publishedAt
     : modified.toISOString();
 
-  const authorName = post.author?.trim() || DEFAULT_ARTICLE_AUTHOR;
-  const resolvedAuthorSlug = authorSlug(authorName);
+  const resolvedAuthor = resolveArticleAuthor(
+    post,
+    DEFAULT_ARTICLE_AUTHOR,
+    DEFAULT_ARTICLE_AUTHOR_BIO,
+  );
+  const authorName = resolvedAuthor.name;
+  const resolvedAuthorSlug = resolvedAuthor.slug;
   const resolvedAuthorPath = authorPath(resolvedAuthorSlug);
   const resolvedAuthorUrl = new URL(resolvedAuthorPath, SITE_URL).href;
+  const hasUpdatedDate = Boolean(publishedAt && isUpdatedAfterPublished(published, post.updated_at));
 
   const structuredData = {
     "@context": "https://schema.org",
@@ -279,14 +287,15 @@ export async function renderArticle(
 
           ${
             publishedAt
-              ? `<time datetime="${esc(publishedAt)}">
-                  ${esc(published.toLocaleDateString("en-US", {
-                    year: "numeric",
-                    month: "long",
-                    day: "numeric",
-                    timeZone: "UTC",
-                  }))}
-                </time>`
+              ? `<p class="text-sm text-muted-foreground"><time datetime="${esc(publishedAt)}">${esc(
+                  formatDisplayDate(published, "long"),
+                )}</time>${
+                  hasUpdatedDate && modifiedAt
+                    ? ` · <time datetime="${esc(modifiedAt)}">Updated ${esc(
+                        formatDisplayDate(modified, "long"),
+                      )}</time>`
+                    : ""
+                }</p>`
               : ""
           }
         </header>
@@ -313,7 +322,7 @@ export async function renderArticle(
           <p class="font-display text-lg font-bold">
             <a class="hover:text-accent hover:underline" href="${esc(resolvedAuthorPath)}">${esc(authorName)}</a>
           </p>
-          <p class="text-sm text-muted-foreground">${esc(DEFAULT_ARTICLE_AUTHOR_BIO)}</p>
+          <p class="text-sm text-muted-foreground">${esc(resolvedAuthor.bio)}</p>
           <p><a class="text-xs font-semibold text-accent hover:underline" href="${esc(resolvedAuthorPath)}">View author profile</a></p>
         </aside>
 

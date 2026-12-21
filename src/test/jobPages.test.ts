@@ -113,13 +113,23 @@ describe("Cloudflare job pages", () => {
     expect(html).not.toContain("JobPosting");
   });
 
-  it("reads live published IDs for the jobs sitemap and excludes expired deadlines", async () => {
+  it("reads live published IDs for the jobs sitemap and excludes expired deadlines or stale automated jobs", async () => {
     const expiredId = "00000000-0000-4000-8000-000000000001";
+    const staleAutoId = "00000000-0000-4000-8000-000000000002";
     const fetch = vi.fn(async (request: URL) => {
       expect(request.searchParams.get("status")).toBe("eq.published");
       return new Response(
-        JSON.stringify([{ id }, { id: expiredId, application_deadline: "2025-01-03" }]),
-        { headers: { "Content-Range": "0-1/2" } },
+        JSON.stringify([
+          { id },
+          { id: expiredId, application_deadline: "2025-01-03" },
+          {
+            id: staleAutoId,
+            application_deadline: "2099-12-31",
+            source_url: "https://jobs.lever.co/fixture/stale",
+            last_verified_at: "2025-01-03T00:00:00.000Z",
+          },
+        ]),
+        { headers: { "Content-Range": "0-2/3" } },
       );
     });
     vi.stubGlobal("fetch", fetch);
@@ -128,5 +138,6 @@ describe("Cloudflare job pages", () => {
     expect(response.status).toBe(200);
     expect(xml).toContain(`<loc>https://uyarcha.tech${jobPath(id)}</loc>`);
     expect(xml).not.toContain(expiredId);
+    expect(xml).not.toContain(staleAutoId);
   });
 });

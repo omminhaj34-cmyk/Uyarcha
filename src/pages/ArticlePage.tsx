@@ -8,9 +8,16 @@ import Seo from "@/components/Seo";
 import { calculateReadTime, incrementViews, getRelatedPosts } from "@/lib/db";
 import { getImageUrl } from "@/lib/supabase";
 import { articlePath, authorPath, SITE_URL } from "@/lib/seo";
-import { authorSlug, DEFAULT_ARTICLE_AUTHOR, DEFAULT_ARTICLE_AUTHOR_BIO } from "@/lib/siteConfig";
+import {
+  DEFAULT_ARTICLE_AUTHOR,
+  DEFAULT_ARTICLE_AUTHOR_BIO,
+  formatDisplayDate,
+  isUpdatedAfterPublished,
+  resolveArticleAuthor,
+  SHOW_VIEW_COUNTS,
+} from "@/lib/siteConfig";
 import { useStudySettings } from "@/lib/studyApi";
-import { getAuthorBySlug } from "@/queries/authors";
+import { getAuthorById, getAuthorBySlug } from "@/queries/authors";
 import { useArticle } from "@/hooks/usePosts";
 import { relatedPostsKey } from "@/queries/postKeys";
 import PageLoader from "@/components/PageLoader";
@@ -37,14 +44,35 @@ const ArticlePage = () => {
   const contentValid = richText.success === true;
   const { data: siteSettings } = useStudySettings();
   const defaultAuthor = siteSettings?.default_author?.trim() || DEFAULT_ARTICLE_AUTHOR;
-  const displayAuthor = post?.author?.trim() || defaultAuthor;
-  const resolvedAuthorSlug = authorSlug(displayAuthor);
+  const linkedByIdQuery = useQuery({
+    queryKey: ["author-by-id", post?.author_id],
+    queryFn: () => getAuthorById(post!.author_id!),
+    enabled: Boolean(post?.author_id && !post?.author_profile && contentValid),
+  });
+  const linkedProfile = post?.author_profile ?? linkedByIdQuery.data ?? null;
+  const initialAuthor = post
+    ? resolveArticleAuthor({ author: post.author, author_profile: linkedProfile }, defaultAuthor, DEFAULT_ARTICLE_AUTHOR_BIO)
+    : null;
+  const shouldLookupFallbackAuthor = Boolean(post && contentValid && initialAuthor && !initialAuthor.isLinked);
 
   const { data: authorProfile } = useQuery({
-    queryKey: ["author-profile", resolvedAuthorSlug, defaultAuthor],
-    queryFn: () => getAuthorBySlug(resolvedAuthorSlug, defaultAuthor),
-    enabled: Boolean(post && contentValid),
+    queryKey: ["author-profile", initialAuthor?.slug ?? "uyarcha-team", defaultAuthor],
+    queryFn: () => getAuthorBySlug(initialAuthor!.slug, defaultAuthor),
+    enabled: shouldLookupFallbackAuthor,
   });
+
+  const resolvedAuthor = post
+    ? resolveArticleAuthor(
+        {
+          author: post.author,
+          author_profile: linkedProfile ?? authorProfile ?? null,
+        },
+        defaultAuthor,
+        DEFAULT_ARTICLE_AUTHOR_BIO,
+      )
+    : null;
+  const displayAuthor = resolvedAuthor?.name || defaultAuthor;
+  const resolvedAuthorSlug = resolvedAuthor?.slug || "uyarcha-team";
 
   const { data: relatedPosts = [] } = useQuery({
     queryKey: relatedPostsKey(post?.category, post?.id),
@@ -132,8 +160,9 @@ const ArticlePage = () => {
   const publishedAt = Number.isNaN(published.getTime()) ? undefined : published.toISOString();
   const modified = new Date(post.updated_at || post.publish_date || post.created_at);
   const modifiedAt = Number.isNaN(modified.getTime()) ? publishedAt : modified.toISOString();
+  const hasUpdatedDate = Boolean(publishedAt && isUpdatedAfterPublished(published, post.updated_at));
   const targetAuthorPath = authorPath(resolvedAuthorSlug);
-  const bioProfile = authorProfile ?? {
+  const bioProfile = resolvedAuthor ?? {
     slug: resolvedAuthorSlug,
     name: displayAuthor,
     role: "Author",
@@ -189,16 +218,23 @@ const ArticlePage = () => {
                 </div>
                 <div className="flex items-center gap-2">
                     <Calendar size={16} />
-                    <time dateTime={publishedAt}>{publishedAt && published.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })}</time>
+                    <time dateTime={publishedAt}>{publishedAt && formatDisplayDate(published, "long")}</time>
+                    {hasUpdatedDate && modifiedAt && (
+                      <time dateTime={modifiedAt} className="text-muted-foreground">
+                        · Updated {formatDisplayDate(modified, "long")}
+                      </time>
+                    )}
                 </div>
                 <div className="flex items-center gap-2">
                     <Clock size={16} />
                     <span>{post.readTime || calculateReadTime(bodyText)}</span>
                 </div>
-                <div className="flex items-center gap-2">
-                    <Eye size={16} />
-                    <span>{post.views || 0} views</span>
-                </div>
+                {SHOW_VIEW_COUNTS && (
+                  <div className="flex items-center gap-2">
+                      <Eye size={16} />
+                      <span>{post.views || 0} views</span>
+                  </div>
+                )}
               </div>
 
               {/* Feature 11: Share Buttons */}

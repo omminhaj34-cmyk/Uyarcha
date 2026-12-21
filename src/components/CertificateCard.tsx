@@ -5,6 +5,7 @@ import { ArrowRight, ExternalLink, ShieldAlert, Award } from "lucide-react";
 import type { CertificatePricingType } from "@/types/certificate";
 import { formatPrice, DEFAULT_CURRENCY } from "@/lib/currency";
 import { trackPortalEvent } from "@/lib/portalAnalytics";
+import { SITE_TIME_ZONE } from "@/lib/siteConfig";
 
 interface CertificateCardProps {
   id?: string;
@@ -44,7 +45,7 @@ const formatDate = (dateStr?: string) => {
   try {
     const d = new Date(dateStr);
     if (isNaN(d.getTime())) return dateStr;
-    return d.toLocaleDateString("en-US", { month: "short", year: "numeric", day: "numeric" });
+    return d.toLocaleDateString("en-US", { month: "short", year: "numeric", day: "numeric", timeZone: SITE_TIME_ZONE });
   } catch {
     return dateStr;
   }

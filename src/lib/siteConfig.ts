@@ -4,6 +4,8 @@
  */
 
 export const ADS_ENABLED = false;
+export const SHOW_VIEW_COUNTS = false;
+export const SITE_TIME_ZONE = "Asia/Kolkata";
 
 export const DEFAULT_SITE_TAGLINE =
   "Technology, AI and Software Engineering — practical articles, curated jobs, and study resources on Uyarcha.";
@@ -98,4 +100,79 @@ export function authorSlug(name?: string | null): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
   return normalized || "uyarcha-team";
+}
+
+export interface ResolvedArticleAuthor {
+  isLinked: boolean;
+  slug: string;
+  name: string;
+  role?: string | null;
+  bio: string;
+  avatar_url?: string | null;
+  website_url?: string | null;
+}
+
+export function resolveArticleAuthor(
+  source: {
+    author?: string | null;
+    author_profile?: AuthorProfile | null;
+  },
+  defaultAuthorName: string = DEFAULT_ARTICLE_AUTHOR,
+  defaultAuthorBio: string = DEFAULT_ARTICLE_AUTHOR_BIO,
+): ResolvedArticleAuthor {
+  const linked = source.author_profile;
+  if (linked && linked.name?.trim() && linked.slug?.trim()) {
+    return {
+      isLinked: true,
+      slug: linked.slug.trim(),
+      name: linked.name.trim(),
+      role: linked.role ?? null,
+      bio: linked.bio?.trim() || defaultAuthorBio,
+      avatar_url: linked.avatar_url ?? null,
+      website_url: linked.website_url ?? null,
+    };
+  }
+
+  const fallbackName = source.author?.trim() || defaultAuthorName;
+  const fallbackSlug = authorSlug(fallbackName);
+  return {
+    isLinked: false,
+    slug: fallbackSlug,
+    name: fallbackName,
+    role: fallbackSlug === authorSlug(defaultAuthorName) ? "Editorial & Engineering Team" : "Author",
+    bio: defaultAuthorBio,
+    avatar_url: null,
+    website_url: null,
+  };
+}
+
+export function formatDisplayDate(
+  value: string | Date | null | undefined,
+  variant: "long" | "medium" | "month-day" = "long",
+): string {
+  if (value === null || value === undefined || value === "") return "";
+  const parsed = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return typeof value === "string" ? value : "";
+  }
+
+  const options: Intl.DateTimeFormatOptions =
+    variant === "month-day"
+      ? { month: "short", day: "numeric", timeZone: SITE_TIME_ZONE }
+      : variant === "medium"
+        ? { year: "numeric", month: "short", day: "numeric", timeZone: SITE_TIME_ZONE }
+        : { year: "numeric", month: "long", day: "numeric", timeZone: SITE_TIME_ZONE };
+
+  return parsed.toLocaleDateString("en-US", options);
+}
+
+export function isUpdatedAfterPublished(
+  publishedValue: string | Date | null | undefined,
+  updatedValue: string | Date | null | undefined,
+): boolean {
+  if (!publishedValue || !updatedValue) return false;
+  const published = publishedValue instanceof Date ? publishedValue : new Date(publishedValue);
+  const updated = updatedValue instanceof Date ? updatedValue : new Date(updatedValue);
+  if (Number.isNaN(published.getTime()) || Number.isNaN(updated.getTime())) return false;
+  return updated.getTime() - published.getTime() > 60_000;
 }

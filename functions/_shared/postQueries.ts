@@ -34,6 +34,13 @@ function publicationFilters() {
   };
 }
 
+const AUTHOR_EMBED =
+  "author_id,author_profile:authors(id,slug,name,role,bio,avatar_url,website_url)";
+
+function isMissingSchemaMessage(error: unknown) {
+  return error instanceof Error && /(?:42703|PGRST200|PGRST204)/.test(error.message);
+}
+
 // Read a single published article
 export async function readPublicArticle(
   context: PagesContext,
@@ -41,59 +48,44 @@ export async function readPublicArticle(
 ): Promise<Article | undefined> {
   const filters = publicationFilters();
 
-  const params = {
-    ...filters,
-    slug: `eq.${slug}`,
-    select: `${ARTICLE_COLUMNS},author,updated_at`,
-    limit: "1",
-  };
+  const selectCandidates = [
+    `${ARTICLE_COLUMNS},author,updated_at,${AUTHOR_EMBED}`,
+    `${ARTICLE_COLUMNS},author,updated_at`,
+    `${ARTICLE_COLUMNS},author`,
+    ARTICLE_COLUMNS,
+  ];
 
   let post: Article | undefined;
 
-  try {
-    const { data } = await studyRead<Article[]>(
-      context.env,
-      "posts",
-      params,
-    );
-
-    post = data[0];
-  } catch (error) {
-    if (
-      !(error instanceof Error) ||
-      !error.message.includes("42703")
-    ) {
-      throw error;
-    }
-
+  for (const select of selectCandidates) {
     try {
-      const { data } = await studyRead<Article[]>(
-        context.env,
-        "posts",
-        {
-          ...params,
-          select: `${ARTICLE_COLUMNS},author`,
-        },
-      );
+      const { data } = await studyRead<Article[]>(context.env, "posts", {
+        ...filters,
+        slug: `eq.${slug}`,
+        select,
+        limit: "1",
+      });
       post = data[0];
-    } catch (innerError) {
-      if (
-        !(innerError instanceof Error) ||
-        !innerError.message.includes("42703")
-      ) {
-        throw innerError;
+      break;
+    } catch (error) {
+      if (!isMissingSchemaMessage(error) || select === ARTICLE_COLUMNS) {
+        throw error;
       }
+    }
+  }
 
-      const { data } = await studyRead<Article[]>(
-        context.env,
-        "posts",
-        {
-          ...params,
-          select: ARTICLE_COLUMNS,
-        },
-      );
-
-      post = data[0];
+  if (post?.author_id && !post.author_profile) {
+    try {
+      const { data } = await studyRead<AuthorProfile[]>(context.env, "authors", {
+        select: "id,slug,name,role,bio,avatar_url,website_url",
+        id: `eq.${post.author_id}`,
+        limit: "1",
+      });
+      if (data[0]) {
+        post = { ...post, author_profile: data[0] };
+      }
+    } catch {
+      // Fallback gracefully when authors table or row is unavailable
     }
   }
 
@@ -389,27 +381,36 @@ export async function readPublicAuthorAndPosts(
 
   const filters = publicationFilters();
   let rawPosts: Article[] = [];
-  try {
-    const { data } = await studyRead<Article[]>(context.env, "posts", {
-      ...filters,
-      select: `${CARD_COLUMNS},author`,
-      order: "publish_date.desc,id.asc",
-      limit: "100",
-    });
-    rawPosts = data;
-  } catch {
-    const { data } = await studyRead<Article[]>(context.env, "posts", {
-      ...filters,
-      select: CARD_COLUMNS,
-      order: "publish_date.desc,id.asc",
-      limit: "100",
-    });
-    rawPosts = data;
+  for (const select of [
+    `${CARD_COLUMNS},author,${AUTHOR_EMBED}`,
+    `${CARD_COLUMNS},author`,
+    CARD_COLUMNS,
+  ]) {
+    try {
+      const { data } = await studyRead<Article[]>(context.env, "posts", {
+        ...filters,
+        select,
+        order: "publish_date.desc,id.asc",
+        limit: "100",
+      });
+      rawPosts = data;
+      break;
+    } catch (error) {
+      if (!isMissingSchemaMessage(error) || select === CARD_COLUMNS) {
+        throw error;
+      }
+    }
   }
 
-  const posts = rawPosts.filter(
-    (post) => authorSlug(post.author?.trim() || defaultAuthorName) === cleanSlug,
-  );
+  const posts = rawPosts.filter((post) => {
+    if (post.author_profile?.slug) {
+      return post.author_profile.slug === cleanSlug;
+    }
+    if (post.author_id) {
+      return Boolean(profile?.id && post.author_id === profile.id);
+    }
+    return authorSlug(post.author?.trim() || defaultAuthorName) === cleanSlug;
+  });
 
   if (!profile && posts.length > 0) {
     const matchedName = posts.find((p) => p.author?.trim())?.author?.trim() || defaultAuthorName;

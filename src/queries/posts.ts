@@ -27,31 +27,56 @@ const CARD_PROJECTION =
 export const ARTICLE_PROJECTION =
   `${CARD_PROJECTION}, content, seo_description, seo_title, seo_keywords`;
 
+const AUTHOR_EMBED_COLUMNS =
+  "author_id, author_profile:authors(id,slug,name,role,bio,avatar_url,website_url)";
+
 /* ARTICLE AUTHOR COMPATIBILITY */
+
+function isMissingSchemaError(error?: { code?: string; message?: string } | null) {
+  return error?.code === "42703" || error?.code === "PGRST200" || error?.code === "PGRST204";
+}
+
+async function withSchemaFallback<T>(
+  candidates: string[],
+  request: (columns: string) => PromiseLike<PostgrestSingleResponse<T>>,
+) {
+  let lastResult!: PostgrestSingleResponse<T>;
+  for (const columns of candidates) {
+    lastResult = await request(columns);
+    if (!lastResult.error || !isMissingSchemaError(lastResult.error)) {
+      return lastResult;
+    }
+  }
+  return lastResult;
+}
 
 export async function withArticleByline<T>(
   request: (
     columns: string
   ) => PromiseLike<PostgrestSingleResponse<T>>
 ) {
-  const result = await request(
-    `${ARTICLE_PROJECTION}, author, updated_at`
+  return withSchemaFallback(
+    [
+      `${ARTICLE_PROJECTION}, author, updated_at, ${AUTHOR_EMBED_COLUMNS}`,
+      `${ARTICLE_PROJECTION}, author, updated_at`,
+      `${ARTICLE_PROJECTION}, author`,
+      ARTICLE_PROJECTION,
+    ],
+    request,
   );
+}
 
-  if (result.error?.code === "42703") {
-    if (/\bupdated_at\b/.test(result.error.message)) {
-      const legacyAuthor = await request(`${ARTICLE_PROJECTION}, author`);
-      if (legacyAuthor.error?.code === "42703" && /\bauthor\b/.test(legacyAuthor.error.message)) {
-        return request(ARTICLE_PROJECTION);
-      }
-      return legacyAuthor;
-    }
-    if (/\bauthor\b/.test(result.error.message)) {
-      return request(ARTICLE_PROJECTION);
-    }
-  }
-
-  return result;
+async function withCardByline<T>(
+  request: (columns: string) => PromiseLike<PostgrestSingleResponse<T>>,
+) {
+  return withSchemaFallback(
+    [
+      `${CARD_PROJECTION}, author, updated_at, ${AUTHOR_EMBED_COLUMNS}`,
+      `${CARD_PROJECTION}, author`,
+      CARD_PROJECTION,
+    ],
+    request,
+  );
 }
 
 /* CURSOR PAGINATION */
@@ -83,58 +108,59 @@ export async function getPublishedPosts(
 ) {
   const now = new Date().toISOString();
 
-  let query = supabase
-    .from("posts")
-    .select(CARD_PROJECTION)
-    .in("status", PUBLIC_POST_STATUSES)
-    .or("deleted.is.null,deleted.is.false")
-    .lte("publish_date", now)
-    .order("publish_date", {
-      ascending: false,
-    })
-    .order("id", {
-      ascending: true,
-    })
-    .limit(limit);
+  const { data, error } = await withCardByline((columns) => {
+    let query = supabase
+      .from("posts")
+      .select(columns)
+      .in("status", PUBLIC_POST_STATUSES)
+      .or("deleted.is.null,deleted.is.false")
+      .lte("publish_date", now)
+      .order("publish_date", {
+        ascending: false,
+      })
+      .order("id", {
+        ascending: true,
+      })
+      .limit(limit);
 
-  if (cursor) {
-    const date =
-      cursor.publish_date instanceof Date
-        ? cursor.publish_date.toISOString()
-        : cursor.publish_date;
+    if (cursor) {
+      const date =
+        cursor.publish_date instanceof Date
+          ? cursor.publish_date.toISOString()
+          : cursor.publish_date;
 
-    query = query.or(
-      `publish_date.lt.${date},and(publish_date.eq.${date},id.gt.${cursor.id})`
-    );
-  }
+      query = query.or(
+        `publish_date.lt.${date},and(publish_date.eq.${date},id.gt.${cursor.id})`
+      );
+    }
 
-  if (categoryFilter) {
-    query = query.eq(
-      "category",
-      categoryFilter
-    );
-  }
+    if (categoryFilter) {
+      query = query.eq(
+        "category",
+        categoryFilter
+      );
+    }
 
-  if (search) {
-    const pattern = JSON.stringify(
-      `%${search}%`
-    );
+    if (search) {
+      const pattern = JSON.stringify(
+        `%${search}%`
+      );
 
-    query = query.or(
-      `title.ilike.${pattern},excerpt.ilike.${pattern},category.ilike.${pattern}`
-    );
-  }
+      query = query.or(
+        `title.ilike.${pattern},excerpt.ilike.${pattern},category.ilike.${pattern}`
+      );
+    }
 
-  if (tagFilter) {
-    query = query.filter(
-      "tags",
-      "cs",
-      `{${JSON.stringify(tagFilter)}}`
-    );
-  }
+    if (tagFilter) {
+      query = query.filter(
+        "tags",
+        "cs",
+        `{${JSON.stringify(tagFilter)}}`
+      );
+    }
 
-  const { data, error } =
-    await query.returns<Article[]>();
+    return query.returns<Article[]>();
+  });
 
   if (error) {
     throw new Error(error.message);
@@ -148,21 +174,23 @@ export async function getPublishedPosts(
 export async function getFeaturedPosts() {
   const now = new Date().toISOString();
 
-  const { data, error } = await supabase
-    .from("posts")
-    .select(CARD_PROJECTION)
-    .in("status", PUBLIC_POST_STATUSES)
-    .or("deleted.is.null,deleted.is.false")
-    .eq("featured", true)
-    .lte("publish_date", now)
-    .order("publish_date", {
-      ascending: false,
-    })
-    .order("id", {
-      ascending: true,
-    })
-    .limit(3)
-    .returns<Article[]>();
+  const { data, error } = await withCardByline((columns) =>
+    supabase
+      .from("posts")
+      .select(columns)
+      .in("status", PUBLIC_POST_STATUSES)
+      .or("deleted.is.null,deleted.is.false")
+      .eq("featured", true)
+      .lte("publish_date", now)
+      .order("publish_date", {
+        ascending: false,
+      })
+      .order("id", {
+        ascending: true,
+      })
+      .limit(3)
+      .returns<Article[]>()
+  );
 
   if (error) {
     throw new Error(error.message);
@@ -178,21 +206,23 @@ export async function getTrendingPosts(
 ) {
   const now = new Date().toISOString();
 
-  const { data, error } = await supabase
-    .from("posts")
-    .select(CARD_PROJECTION)
-    .in("status", PUBLIC_POST_STATUSES)
-    .or("deleted.is.null,deleted.is.false")
-    .lte("publish_date", now)
-    .order("views", {
-      ascending: false,
-      nullsFirst: false,
-    })
-    .order("id", {
-      ascending: true,
-    })
-    .limit(limit)
-    .returns<Article[]>();
+  const { data, error } = await withCardByline((columns) =>
+    supabase
+      .from("posts")
+      .select(columns)
+      .in("status", PUBLIC_POST_STATUSES)
+      .or("deleted.is.null,deleted.is.false")
+      .lte("publish_date", now)
+      .order("views", {
+        ascending: false,
+        nullsFirst: false,
+      })
+      .order("id", {
+        ascending: true,
+      })
+      .limit(limit)
+      .returns<Article[]>()
+  );
 
   if (error) {
     throw new Error(error.message);
