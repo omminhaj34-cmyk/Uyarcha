@@ -1,9 +1,19 @@
 import { supabase } from "@/lib/supabase";
 import { uploadImage } from "@/lib/publishService";
+import { isValidIsoDate, validateApplicationInput } from "@/lib/jobPages";
 import type { Job, JobInput, JobStatus } from "@/types/job";
 import type { TablesInsert, TablesUpdate } from "@/types/database.generated";
 
 export async function createJob(jobData: JobInput, imageFile?: File | null): Promise<Job> {
+  const linkCheck = validateApplicationInput(jobData.application_url);
+  if (!linkCheck.ok) {
+    throw new Error(linkCheck.error || "Invalid application link.");
+  }
+  const deadline = jobData.application_deadline?.trim() || null;
+  if (deadline && !isValidIsoDate(deadline)) {
+    throw new Error("Application deadline must be a valid YYYY-MM-DD date.");
+  }
+
   let imageUrl = jobData.image_url || null;
 
   if (imageFile) {
@@ -20,7 +30,8 @@ export async function createJob(jobData: JobInput, imageFile?: File | null): Pro
     employment_type: jobData.employment_type,
     location: jobData.location?.trim() || null,
     image_url: imageUrl,
-    application_url: jobData.application_url?.trim() || null,
+    application_url: linkCheck.normalized,
+    application_deadline: deadline,
     status: jobData.status,
     published_at: jobData.status === "published" ? nowIso : null,
     created_at: nowIso,
@@ -65,7 +76,20 @@ export async function updateJob(
   if (jobData.employment_type !== undefined) updatePayload.employment_type = jobData.employment_type;
   if (jobData.location !== undefined) updatePayload.location = jobData.location?.trim() || null;
   if (imageUrl !== undefined) updatePayload.image_url = imageUrl;
-  if (jobData.application_url !== undefined) updatePayload.application_url = jobData.application_url?.trim() || null;
+  if (jobData.application_url !== undefined) {
+    const linkCheck = validateApplicationInput(jobData.application_url);
+    if (!linkCheck.ok) {
+      throw new Error(linkCheck.error || "Invalid application link.");
+    }
+    updatePayload.application_url = linkCheck.normalized;
+  }
+  if (jobData.application_deadline !== undefined) {
+    const deadline = jobData.application_deadline?.trim() || null;
+    if (deadline && !isValidIsoDate(deadline)) {
+      throw new Error("Application deadline must be a valid YYYY-MM-DD date.");
+    }
+    updatePayload.application_deadline = deadline;
+  }
   
   if (jobData.status !== undefined) {
     updatePayload.status = jobData.status;

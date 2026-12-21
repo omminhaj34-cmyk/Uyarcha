@@ -15,6 +15,7 @@ const routeDefinitions = [
   { path: "/blog", load: () => import("@/pages/Blog") },
   { path: "/search", load: () => import("@/pages/SearchPage") },
   { path: "/article/:slug", load: () => import("@/pages/ArticlePage") },
+  { path: "/author/:slug", load: () => import("@/pages/AuthorPage") },
   { path: "/about", load: () => import("@/pages/About") },
   { path: "/contact", load: () => import("@/pages/Contact") },
   { path: "/privacy-policy", load: () => import("@/pages/PrivacyPolicy") },
@@ -52,7 +53,7 @@ export async function loadPage(pathname: string): Promise<LoadedPage> {
 function PublicPageSeo() {
   const { pathname } = useLocation();
   const path = directoryPath(pathname.toLowerCase());
-  if (path.startsWith("/notes/")) return null;
+  if (path.startsWith("/notes/") || path === "/certificates/") return null;
   const canonicalPath = path === "/internships/" ? "/internship/" : path;
   const metadata = publicPages[canonicalPath];
   return metadata ? <Seo path={canonicalPath} {...metadata} /> : null;

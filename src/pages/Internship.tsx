@@ -3,6 +3,7 @@ import { GraduationCap, ArrowRight, Code, Cpu, Database, CheckCircle2 } from "lu
 import Layout from "@/components/Layout";
 import JobCard from "@/components/JobCard";
 import { usePublicJobs } from "@/hooks/useJobs";
+import { isCurrentJob } from "@/lib/jobPages";
 
 const tracks = [
   {
@@ -30,7 +31,7 @@ const tracks = [
 
 const Internship = () => {
   const { data } = usePublicJobs();
-  const openings = data?.filter((job) => job.employment_type === "Internship") ?? [];
+  const openings = data?.filter((job) => job.employment_type === "Internship" && isCurrentJob(job)) ?? [];
   return (
     <Layout>
       <div className="container py-12 md:py-16 animate-fade-in max-w-5xl min-h-[70vh]">
@@ -85,7 +86,7 @@ const Internship = () => {
                 </div>
                 <div className="pt-6">
                   <Link
-                    to="/contact"
+                    to="/contact/"
                     className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border border-border bg-card text-foreground hover:bg-secondary hover:text-accent transition-colors w-full"
                   >
                     Inquire Details
@@ -106,7 +107,7 @@ const Internship = () => {
             </p>
           </div>
           <Link
-            to="/contact"
+            to="/contact/"
             className="px-5 py-2.5 rounded-lg bg-primary text-primary-foreground font-semibold hover:opacity-90 transition-opacity text-sm shrink-0"
           >
             Apply for Cohort

@@ -86,23 +86,45 @@ function urlNode(
   )}</loc>${lastmod}</url>`;
 }
 
-// Read current notes indexing settings
-async function notesEnabled(
+// Read current notes & certificates indexing settings
+async function readSitemapSettings(
   context: PagesContext,
-) {
-  const { data } = await studyRead<
-    Array<{ notes_index_enabled: boolean }>
-  >(
-    context.env,
-    "site_settings",
-    {
-      select: "notes_index_enabled",
-      id: "eq.1",
-      limit: "1",
-    },
-  );
+): Promise<{ notesEnabled: boolean; certificatesVisible: boolean }> {
+  try {
+    const { data } = await studyRead<
+      Array<{ notes_index_enabled?: boolean; certificates_visible?: boolean }>
+    >(
+      context.env,
+      "site_settings",
+      {
+        select: "notes_index_enabled,certificates_visible",
+        id: "eq.1",
+        limit: "1",
+      },
+    );
 
-  return data[0]?.notes_index_enabled !== false;
+    return {
+      notesEnabled: data[0]?.notes_index_enabled !== false,
+      certificatesVisible: data[0]?.certificates_visible !== false,
+    };
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("42703")) {
+      const { data } = await studyRead<Array<{ notes_index_enabled?: boolean }>>(
+        context.env,
+        "site_settings",
+        {
+          select: "notes_index_enabled",
+          id: "eq.1",
+          limit: "1",
+        },
+      );
+      return {
+        notesEnabled: data[0]?.notes_index_enabled !== false,
+        certificatesVisible: true,
+      };
+    }
+    throw error;
+  }
 }
 
 // Read live notes
@@ -137,16 +159,19 @@ export async function combinedSitemap(
   context: PagesContext,
 ) {
   try {
-    const [posts, enabled] = await Promise.all([
+    const [posts, { notesEnabled: enabled, certificatesVisible }] = await Promise.all([
       readSitemapPosts(context),
-      notesEnabled(context),
+      readSitemapSettings(context),
     ]);
 
     const corePaths = Object.keys(publicPages)
       .filter(
-        (path) => path !== "/notes/" || enabled,
+        (path) =>
+          (path !== "/notes/" || enabled) &&
+          (path !== "/certificates/" || certificatesVisible),
       );
 
+    const lastmodByPath = new Map<string, string | undefined>();
     const articlePaths = posts.map((post) => {
       if (
         !post.slug ||
@@ -161,7 +186,12 @@ export async function combinedSitemap(
         throw new Error("Invalid article slug.");
       }
 
-      return articlePath(post.slug);
+      const path = articlePath(post.slug);
+      const lastmod = post.updated_at || post.publish_date || undefined;
+      if (lastmod) {
+        lastmodByPath.set(path, lastmod);
+      }
+      return path;
     });
 
     const paths = [
@@ -172,7 +202,7 @@ export async function combinedSitemap(
     ];
 
     const mainNodes = paths
-      .map((path) => urlNode(path))
+      .map((path) => urlNode(path, lastmodByPath.get(path)))
       .join("\n");
 
     if (paths.length > 50000) {
@@ -287,7 +317,8 @@ export async function notesSitemap(
   }
 
   try {
-    if (!(await notesEnabled(context))) {
+    const { notesEnabled: enabled } = await readSitemapSettings(context);
+    if (!enabled) {
       return response(
         context,
         urlset(""),

@@ -1,5 +1,6 @@
 import { Helmet } from "react-helmet-async";
-import { SITE_URL, serializeJson } from "@/lib/seo";
+import { authorPath, buildDefaultBreadcrumbs, SITE_URL, serializeJson } from "@/lib/seo";
+import { authorSlug as makeAuthorSlug } from "@/lib/siteConfig";
 
 interface SeoProps {
   title: string;
@@ -9,7 +10,9 @@ interface SeoProps {
   article?: {
     headline: string;
     publishedAt?: string;
+    modifiedAt?: string;
     author?: string;
+    authorSlug?: string;
     language: string;
   };
   breadcrumbs?: Array<{ label: string; path: string }>;
@@ -20,6 +23,10 @@ interface SeoProps {
 export default function Seo({ title, description, path, image, article, breadcrumbs, resource, noIndex }: SeoProps) {
   const canonical = path ? new URL(path, SITE_URL).href : undefined;
   const socialImage = image || `${SITE_URL}/favicon.jpeg`;
+  const effectiveModifiedAt = article?.modifiedAt || article?.publishedAt;
+  const resolvedAuthorSlug = article?.author
+    ? article.authorSlug || makeAuthorSlug(article.author)
+    : undefined;
   const structuredData = article && canonical ? {
     "@context": "https://schema.org",
     "@type": "BlogPosting",
@@ -27,19 +34,28 @@ export default function Seo({ title, description, path, image, article, breadcru
     description,
     mainEntityOfPage: canonical,
     datePublished: article.publishedAt,
+    dateModified: effectiveModifiedAt,
     inLanguage: article.language,
     image,
-    author: article.author ? { "@type": "Person", name: article.author } : undefined,
+    author: article.author
+      ? {
+          "@type": "Person",
+          name: article.author,
+          url: resolvedAuthorSlug ? new URL(authorPath(resolvedAuthorSlug), SITE_URL).href : undefined,
+        }
+      : undefined,
     publisher: { "@type": "Organization", name: "Uyarcha", url: SITE_URL },
   } : undefined;
-  const breadcrumbData = breadcrumbs?.length > 1 ? {
+  const effectiveBreadcrumbs =
+    breadcrumbs ?? (!noIndex ? buildDefaultBreadcrumbs(path, title) : undefined);
+  const breadcrumbData = effectiveBreadcrumbs && effectiveBreadcrumbs.length > 1 ? {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
-    itemListElement: breadcrumbs.map(({ label, path }, index) => ({
+    itemListElement: effectiveBreadcrumbs.map(({ label, path: crumbPath }, index) => ({
       "@type": "ListItem",
       position: index + 1,
       name: label,
-      item: new URL(path, SITE_URL).href,
+      item: new URL(crumbPath, SITE_URL).href,
     })),
   } : undefined;
   const resourceData = resource && canonical ? {
@@ -68,6 +84,7 @@ export default function Seo({ title, description, path, image, article, breadcru
       {description && <meta property="og:description" content={description} />}
       {canonical && <meta property="og:image" content={socialImage} />}
       {article?.publishedAt && <meta property="article:published_time" content={article.publishedAt} />}
+      {effectiveModifiedAt && <meta property="article:modified_time" content={effectiveModifiedAt} />}
       {canonical && <meta name="twitter:card" content={image ? "summary_large_image" : "summary"} />}
       {canonical && <meta name="twitter:title" content={title} />}
       {description && <meta name="twitter:description" content={description} />}

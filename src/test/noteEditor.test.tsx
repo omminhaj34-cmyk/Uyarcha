@@ -221,7 +221,7 @@ it("opens and previews an uncategorised draft, sanitizes HTML, and retains the e
   const dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByText("Valid material")).toBeVisible();
   expect(dialog.querySelector("script, [onerror]")).toBeNull();
-  expect(within(dialog).getByRole("link", { name: "Open Resource" })).toHaveAttribute("target", "_blank");
+  expect(within(dialog).getByRole("link", { name: "External download" })).toHaveAttribute("target", "_blank");
   fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
   fireEvent.change(screen.getByLabelText("Note title *"), { target: { value: "Updated study guide" } });
   fireEvent.click(screen.getByRole("button", { name: "Save Draft" }));

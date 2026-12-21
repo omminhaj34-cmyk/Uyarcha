@@ -41,7 +41,7 @@ export default function CareerResources() {
         ))}
         <div className="flex flex-wrap gap-4 text-sm font-semibold text-accent">
           <Link className="underline" to="/jobs/">Browse jobs</Link>
-          <Link className="underline" to="/blog?tag=career">Read more career articles</Link>
+          <Link className="underline" to="/blog/?tag=career">Read more career articles</Link>
           <Link className="underline" to="/editorial-policy/">Editorial and verification policy</Link>
         </div>
       </div>

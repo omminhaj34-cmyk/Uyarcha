@@ -428,7 +428,7 @@ describe("Dynamic article sitemap", () => {
         status: "in.(published,scheduled)",
         or: "(deleted.is.null,deleted.is.false)",
         publish_date: `lte.${NOW}`,
-        select: "id,slug,title",
+        select: "id,slug,title,publish_date,updated_at",
         order: "id.asc",
         limit: "500",
         offset: "0",

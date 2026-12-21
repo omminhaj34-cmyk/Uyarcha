@@ -35,13 +35,23 @@ export async function withArticleByline<T>(
   ) => PromiseLike<PostgrestSingleResponse<T>>
 ) {
   const result = await request(
-    `${ARTICLE_PROJECTION}, author`
+    `${ARTICLE_PROJECTION}, author, updated_at`
   );
 
-  return result.error?.code === "42703" &&
-    /\bauthor\b/.test(result.error.message)
-    ? request(ARTICLE_PROJECTION)
-    : result;
+  if (result.error?.code === "42703") {
+    if (/\bupdated_at\b/.test(result.error.message)) {
+      const legacyAuthor = await request(`${ARTICLE_PROJECTION}, author`);
+      if (legacyAuthor.error?.code === "42703" && /\bauthor\b/.test(legacyAuthor.error.message)) {
+        return request(ARTICLE_PROJECTION);
+      }
+      return legacyAuthor;
+    }
+    if (/\bauthor\b/.test(result.error.message)) {
+      return request(ARTICLE_PROJECTION);
+    }
+  }
+
+  return result;
 }
 
 /* CURSOR PAGINATION */

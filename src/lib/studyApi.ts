@@ -17,11 +17,36 @@ export function requireRpcData<T>(result: { data: unknown; error: { message: str
   return requireData(result) as T;
 }
 
+const baseStudySettingsColumns = "notes_heading,notes_intro,notes_index_enabled,ads_enabled";
+const extendedStudySettingsColumns =
+  `${baseStudySettingsColumns},footer_tagline,jobs_label,certificates_badge_label,certificates_visible,default_author`;
+
 export async function getStudySettings(): Promise<StudySettings> {
-  const result = await supabase.from("site_settings").select("notes_heading,notes_intro,notes_index_enabled,ads_enabled")
-    .eq("id", 1).maybeSingle<StudySettings>();
-  if (result.error?.code === "PGRST205" || result.error?.code === "42P01") return defaultStudySettings;
-  return requireData(result) ?? defaultStudySettings;
+  const result = await supabase
+    .from("site_settings")
+    .select(extendedStudySettingsColumns)
+    .eq("id", 1)
+    .maybeSingle<Partial<StudySettings>>();
+
+  if (result.error?.code === "PGRST205" || result.error?.code === "42P01") {
+    return defaultStudySettings;
+  }
+
+  if (
+    result.error?.code === "42703" ||
+    result.error?.code === "PGRST204" ||
+    /footer_tagline|jobs_label|certificates_badge_label|certificates_visible|default_author/i.test(result.error?.message ?? "")
+  ) {
+    const legacy = await supabase
+      .from("site_settings")
+      .select(baseStudySettingsColumns)
+      .eq("id", 1)
+      .maybeSingle<Partial<StudySettings>>();
+    if (legacy.error?.code === "PGRST205" || legacy.error?.code === "42P01") return defaultStudySettings;
+    return { ...defaultStudySettings, ...(requireData(legacy) ?? {}) };
+  }
+
+  return { ...defaultStudySettings, ...(requireData(result) ?? {}) };
 }
 
 export async function getStudyScope(filters: StudyFilter, signal?: AbortSignal) {
@@ -53,6 +78,15 @@ export async function getStudyModules(subject: string, signal?: AbortSignal) {
 export function useStudyModules(subject?: string) {
   return useQuery({ queryKey: ["study-modules", subject], queryFn: ({ signal }) => getStudyModules(subject, signal),
     enabled: Boolean(subject), staleTime: publicStudyStaleTime, retry: false });
+}
+
+export function useStudySettings() {
+  return useQuery({
+    queryKey: studySettingsKey,
+    queryFn: getStudySettings,
+    staleTime: publicStudyStaleTime,
+    retry: false,
+  });
 }
 
 export async function getRelatedStudyResources(subject: string, exclude: string, signal: AbortSignal) {

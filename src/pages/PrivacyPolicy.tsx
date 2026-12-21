@@ -80,7 +80,7 @@ const PrivacyPolicy = () => {
                   A. Information You Voluntarily Provide
                 </h3>
                 <p className="text-sm text-muted-foreground leading-relaxed">
-                  When you submit a message through our <Link to="/contact" className="text-accent underline">Contact Form</Link>, we receive the personal details you enter: your name, email address, subject line, and the text of your message. This information is used solely to respond to your inquiry or feedback.
+                  When you submit a message through our <Link to="/contact/" className="text-accent underline">Contact Form</Link>, we receive the personal details you enter: your name, email address, subject line, and the text of your message. This information is used solely to respond to your inquiry or feedback.
                 </p>
               </div>
 
@@ -487,7 +487,7 @@ const PrivacyPolicy = () => {
               </p>
               <p>
                 <strong>Contact Form:</strong>{" "}
-                <Link to="/contact" className="text-accent underline font-medium">
+                <Link to="/contact/" className="text-accent underline font-medium">
                   https://uyarcha.tech/contact
                 </Link>
               </p>

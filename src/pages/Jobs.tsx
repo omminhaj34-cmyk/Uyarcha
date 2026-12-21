@@ -6,11 +6,15 @@ import JobCard from "@/components/JobCard";
 import { usePublicJobs } from "@/hooks/useJobs";
 import { useSearchResultAnchor } from "@/hooks/useSearchResultAnchor";
 import { isCurrentJob } from "@/lib/jobPages";
+import { DEFAULT_JOBS_LABEL } from "@/lib/siteConfig";
+import { useStudySettings } from "@/lib/studyApi";
 
 const Jobs = () => {
   const { hash } = useLocation();
   const directResult = hash.startsWith("#job-");
   const { data: dbJobs = [], isLoading, isError } = usePublicJobs(directResult);
+  const { data: settings } = useStudySettings();
+  const jobsLabel = settings?.jobs_label?.trim() || DEFAULT_JOBS_LABEL;
   const [filterType, setFilterType] = useState<string>("All");
 
   const allJobs = useMemo(() => dbJobs.filter((job) => isCurrentJob(job)), [dbJobs]);
@@ -38,7 +42,7 @@ const Jobs = () => {
             Open Positions
           </h1>
           <p className="text-lg md:text-xl text-muted-foreground font-medium max-w-2xl leading-relaxed">
-            Discover verified tech positions, engineering roles, and growth opportunities tailored for builders and developers.
+            Discover {jobsLabel} tech positions, engineering roles, and growth opportunities tailored for builders and developers.
           </p>
         </div>
 
@@ -117,11 +121,11 @@ const Jobs = () => {
               <span>Are you hiring top tech talent?</span>
             </div>
             <p className="text-sm text-muted-foreground">
-              Partner with Uyarcha to publish verified career openings, reach skilled engineers, and connect with motivated technology professionals.
+              Partner with Uyarcha to publish {jobsLabel} career openings, reach skilled engineers, and connect with motivated technology professionals.
             </p>
           </div>
           <Link
-            to="/contact"
+            to="/contact/"
             className="px-5 py-2.5 rounded-lg border border-border bg-card text-foreground font-semibold hover:bg-secondary hover:text-accent transition-colors text-sm shrink-0"
           >
             Get in Touch

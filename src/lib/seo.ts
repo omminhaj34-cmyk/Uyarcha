@@ -1,3 +1,5 @@
+import { DEFAULT_SITE_TAGLINE } from "./siteConfig";
+
 export const SITE_URL = "https://uyarcha.tech";
 
 // The longer edition includes the entire article at the original URL.
@@ -8,7 +10,7 @@ export const preferredArticleSlugs: Readonly<Record<string, string | undefined>>
 export const publicPages = {
   "/": {
     title: "Uyarcha | Technology, AI and Software Engineering",
-    description: "Read Uyarcha's articles on technology, AI, software engineering, and practical web development.",
+    description: DEFAULT_SITE_TAGLINE,
   },
   "/blog/": {
     title: "Technology and Engineering Blog | Uyarcha",
@@ -68,8 +70,66 @@ export function articlePath(slug: string) {
   return `/article/${encodeURIComponent(slug)}/`;
 }
 
+export function authorPath(slug: string) {
+  return `/author/${encodeURIComponent(slug)}/`;
+}
+
+const innerRouteLabels: Readonly<Record<string, string>> = {
+  "/blog/": "Blog",
+  "/jobs/": "Jobs",
+  "/internship/": "Internship",
+  "/notes/": "Study Resources",
+  "/certificates/": "Certificates",
+  "/about/": "About",
+  "/contact/": "Contact",
+  "/privacy-policy/": "Privacy Policy",
+  "/terms/": "Terms and Conditions",
+  "/disclaimer/": "Disclaimer",
+  "/editorial-policy/": "Editorial Policy",
+  "/career-resources/": "Career Resources",
+  "/search/": "Search",
+};
+
+export function buildDefaultBreadcrumbs(path?: string, pageTitle?: string) {
+  if (!path || path === "/") return undefined;
+  const normalized = directoryPath(path);
+  if (normalized === "/") return undefined;
+  if (normalized in innerRouteLabels) {
+    return [
+      { label: "Home", path: "/" },
+      { label: innerRouteLabels[normalized], path: normalized },
+    ];
+  }
+  const cleanTitle = (pageTitle ?? "").replace(/\s*\|\s*Uyarcha\s*$/i, "").trim();
+  if (normalized.startsWith("/article/")) {
+    return [
+      { label: "Home", path: "/" },
+      { label: "Blog", path: "/blog/" },
+      { label: cleanTitle || "Article", path: normalized },
+    ];
+  }
+  if (normalized.startsWith("/author/")) {
+    return [
+      { label: "Home", path: "/" },
+      { label: "Blog", path: "/blog/" },
+      { label: cleanTitle || "Author", path: normalized },
+    ];
+  }
+  if (normalized.startsWith("/jobs/")) {
+    return [
+      { label: "Home", path: "/" },
+      { label: "Jobs", path: "/jobs/" },
+      { label: cleanTitle || "Job Opening", path: normalized },
+    ];
+  }
+  return [
+    { label: "Home", path: "/" },
+    { label: cleanTitle || normalized, path: normalized },
+  ];
+}
+
 export function pageAllowsAdSense(pathname: string) {
-  return !/^\/(?:admin|jobs|internships?|notes\/resource|search|privacy-policy|terms|disclaimer|editorial-policy)(?:\/|$)/i.test(pathname);
+  return !/^\/(?:admin|jobs|internships?|notes\/resource|search|contact|privacy-policy|terms|disclaimer|editorial-policy|404(?:\.html)?)(?:\/|$)/i.test(pathname);
 }
 
 export function serializeJson(value: unknown) {

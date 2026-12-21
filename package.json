@@ -11,6 +11,7 @@
     "generate-sitemap": "npm run build:prerender && tsx scripts/prerender.ts --sitemap-only",
     "prerender": "npm run build",
     "verify:adsense": "tsx scripts/verify-adsense.ts",
+    "check-links": "tsx scripts/check-links.ts",
     "preview": "vite preview",
     "cert:generate": "mkcert -key-file .certs/key.pem -cert-file .certs/cert.pem localhost 127.0.0.1 ::1",
     "lint": "eslint .",

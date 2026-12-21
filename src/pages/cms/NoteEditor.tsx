@@ -143,9 +143,9 @@ function Preview({
             <a
               href={link}
               target="_blank"
-              rel="noopener noreferrer"
+              rel="nofollow noopener noreferrer"
             >
-              Open Resource
+              External download
             </a>
           </Button>
         ) : (
@@ -375,6 +375,14 @@ const contentLoadError =
         </fieldset>
         <section className={`${cmsPanel} space-y-4 p-4 sm:p-5`} aria-labelledby="note-publication">
           <h2 id="note-publication" className="font-semibold">Publication Controls</h2>
+          <label className="flex gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={note.allow_index === false}
+              onChange={(event) => update("allow_index", !event.target.checked)}
+            />
+            <span>Noindex (keep thin resource out of search engine index)</span>
+          </label>
           {canPublish && <fieldset disabled={save.isPending || Boolean(contentLoadError)} className="space-y-3">
             <label className="flex gap-2 text-sm"><input type="checkbox" checked={note.is_featured ?? false}
               onChange={(event) => update("is_featured", event.target.checked)} /> Featured note</label>

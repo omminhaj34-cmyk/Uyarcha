@@ -1,9 +1,14 @@
 import { useState, useMemo } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import Layout from "@/components/Layout";
 import CertificateCard from "@/components/CertificateCard";
+import Seo from "@/components/Seo";
 import { useCertificates } from "@/hooks/useCertificates";
 import { useSearchResultAnchor } from "@/hooks/useSearchResultAnchor";
+import { dedupeCertificates } from "@/lib/certificates";
+import { publicPages } from "@/lib/seo";
+import { DEFAULT_CERTIFICATES_LABEL, DEFAULT_CERTIFICATES_VISIBLE } from "@/lib/siteConfig";
+import { useStudySettings } from "@/lib/studyApi";
 import { Loader2, Award, Sparkles } from "lucide-react";
 import ErrorFallback from "@/components/ErrorFallback";
 import type { Certificate } from "@/types/certificate";
@@ -13,7 +18,11 @@ type CertificateFilter = "all" | "free" | "paid";
 const Certificates = () => {
   const { hash } = useLocation();
   const directResult = hash.startsWith("#certificate-");
-  const { data: certificates = [], isLoading, error, refetch } = useCertificates(directResult);
+  const { data: rawCertificates = [], isLoading, error, refetch } = useCertificates(directResult);
+  const { data: settings } = useStudySettings();
+  const badgeLabel = settings?.certificates_badge_label?.trim() || DEFAULT_CERTIFICATES_LABEL;
+  const isVisible = settings?.certificates_visible ?? DEFAULT_CERTIFICATES_VISIBLE;
+  const certificates = useMemo(() => dedupeCertificates(rawCertificates), [rawCertificates]);
   const [filter, setFilter] = useState<CertificateFilter>("all");
 
   const filteredCertificates = useMemo(() => {
@@ -33,14 +42,42 @@ const Certificates = () => {
     };
   }, [certificates]);
 
+  if (!isVisible) {
+    return (
+      <Layout>
+        <Seo path="/certificates/" {...publicPages["/certificates/"]} noIndex />
+        <div className="container py-16 md:py-24 max-w-3xl space-y-5">
+          <h1 className="font-display text-3xl sm:text-4xl font-bold text-foreground">
+            Certifications section is currently unavailable
+          </h1>
+          <p className="text-muted-foreground leading-relaxed">
+            This showcase is temporarily hidden while credentials are being updated. You can explore our technical articles, open jobs, or study resources in the meantime.
+          </p>
+          <div className="flex flex-wrap gap-3 pt-2">
+            <Link to="/" className="rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground">
+              Back to Home
+            </Link>
+            <Link to="/blog/" className="rounded-lg border border-border bg-card px-5 py-2.5 text-sm font-semibold text-foreground hover:bg-secondary">
+              Browse Blog
+            </Link>
+            <Link to="/jobs/" reloadDocument className="rounded-lg border border-border bg-card px-5 py-2.5 text-sm font-semibold text-foreground hover:bg-secondary">
+              Explore Jobs
+            </Link>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
+
   return (
     <Layout>
+      <Seo path="/certificates/" {...publicPages["/certificates/"]} noIndex={false} />
       <div className="container py-12 md:py-16 animate-fade-in max-w-6xl min-h-screen">
         {/* Header */}
         <div className="flex flex-col gap-4 mb-10 max-w-2xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-accent/10 text-accent font-bold text-xs w-fit">
             <Sparkles size={13} />
-            <span>Verified Credentials</span>
+            <span>{badgeLabel}</span>
           </div>
           <h1 className="font-display text-4xl sm:text-5xl font-black tracking-tight text-foreground">
             Certifications & Achievements

@@ -24,6 +24,7 @@ import { getCertificateContentForAdmin } from "@/queries/getAdminCertificates";
 import PageLoader from "@/components/PageLoader";
 import ErrorFallback from "@/components/ErrorFallback";
 import { formatPrice, isValidPrice, DEFAULT_CURRENCY } from "@/lib/currency";
+import { findDuplicateCertificate } from "@/lib/certificates";
 
 const AdminCertificateTable = ({ isLoggedIn, canDelete = true }: { isLoggedIn: boolean; canDelete?: boolean }) => {
   const {
@@ -64,6 +65,16 @@ const AdminCertificateTable = ({ isLoggedIn, canDelete = true }: { isLoggedIn: b
 
     if (!formData.issuer?.trim()) {
       toast.error("Certificate issuer is required.");
+      return;
+    }
+
+    if (
+      findDuplicateCertificate(
+        { id: editingCert?.id, title: formData.title, issuer: formData.issuer },
+        certificates,
+      )
+    ) {
+      toast.error("A certificate with this title and issuer already exists.");
       return;
     }
 

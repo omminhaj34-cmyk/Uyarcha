@@ -5,6 +5,7 @@ import {
 
 import { readPublicArticle } from "./postQueries";
 import { renderArticle } from "./articleRenderer";
+import { wrapSsrPage } from "./siteLayout";
 import { articlePath } from "../../src/lib/seo";
 
 async function unavailable(
@@ -41,13 +42,14 @@ async function unavailable(
   <meta name="robots" content="noindex, follow">
   <title>${title} | Uyarcha</title>
 </head>
-<body>
-  <main style="max-width:720px;margin:80px auto;padding:24px;font-family:system-ui">
-    <h1>${title}</h1>
+<body style="font-family:system-ui;margin:0">
+  ${wrapSsrPage(
+    "/blog/",
+    `<h1>${title}</h1>
     <p>${message}</p>
-    <a href="/blog/">Browse articles</a>
-    <p><a href="/">Return to Uyarcha</a></p>
-  </main>
+    <p><a href="/">Return to Home</a> · <a href="/blog/">Browse Blog</a> · <a href="/jobs/">Browse Jobs</a></p>`,
+    "container max-w-4xl space-y-4 py-16",
+  )}
 </body>
 </html>`;
 

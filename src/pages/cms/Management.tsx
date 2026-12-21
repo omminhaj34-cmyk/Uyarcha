@@ -10,6 +10,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { cmsRoleNames, useCmsAccess, type CmsRole } from "@/lib/cmsAccess";
 import { cmsDate, cmsPageSize, listActivity } from "@/lib/cmsApi";
 import { refreshCmsOverview } from "@/lib/cmsQueryKeys";
+import {
+  DEFAULT_ARTICLE_AUTHOR,
+  DEFAULT_CERTIFICATES_LABEL,
+  DEFAULT_CERTIFICATES_VISIBLE,
+  DEFAULT_JOBS_LABEL,
+  DEFAULT_SITE_TAGLINE,
+} from "@/lib/siteConfig";
 import { type StudySettings } from "@/lib/study";
 import { getStudySettings, requireData, requireRpcData, studySettingsKey } from "@/lib/studyApi";
 import { supabase } from "@/lib/supabase";
@@ -150,8 +157,18 @@ function SettingsForm({ source, area }: { source: StudySettings; area: Exclude<S
   const update = useMutation({
     mutationFn: async () => {
       const changes: Record<Exclude<SettingsArea, "security">, Partial<StudySettings>> = {
-        general: { notes_heading: settings.notes_heading.trim(), notes_intro: settings.notes_intro.trim() },
-        seo: { notes_index_enabled: settings.notes_index_enabled },
+        general: {
+          notes_heading: settings.notes_heading.trim(),
+          notes_intro: settings.notes_intro.trim(),
+          footer_tagline: (settings.footer_tagline ?? DEFAULT_SITE_TAGLINE).trim(),
+          jobs_label: (settings.jobs_label ?? DEFAULT_JOBS_LABEL).trim(),
+          certificates_badge_label: (settings.certificates_badge_label ?? DEFAULT_CERTIFICATES_LABEL).trim(),
+        },
+        seo: {
+          notes_index_enabled: settings.notes_index_enabled,
+          certificates_visible: settings.certificates_visible ?? DEFAULT_CERTIFICATES_VISIBLE,
+          default_author: (settings.default_author ?? DEFAULT_ARTICLE_AUTHOR).trim(),
+        },
         ads: { ads_enabled: settings.ads_enabled },
       };
       return requireData(await supabase.from("site_settings").update(changes[area]).eq("id", 1).select("*").single<StudySettings>());
@@ -166,10 +183,16 @@ function SettingsForm({ source, area }: { source: StudySettings; area: Exclude<S
     {area === "general" && <>
       <CmsField label="Notes landing page title"><Input required maxLength={90} value={settings.notes_heading} onChange={(event) => setSettings({ ...settings, notes_heading: event.target.value })} /></CmsField>
       <CmsField label="Notes landing page description"><Textarea required maxLength={300} value={settings.notes_intro} onChange={(event) => setSettings({ ...settings, notes_intro: event.target.value })} /></CmsField>
+      <CmsField label="Site tagline"><Textarea required minLength={10} maxLength={320} value={settings.footer_tagline ?? DEFAULT_SITE_TAGLINE} onChange={(event) => setSettings({ ...settings, footer_tagline: event.target.value })} /></CmsField>
+      <CmsField label="Jobs listing label"><Input required maxLength={40} value={settings.jobs_label ?? DEFAULT_JOBS_LABEL} onChange={(event) => setSettings({ ...settings, jobs_label: event.target.value })} /></CmsField>
+      <CmsField label="Certificates badge label"><Input required maxLength={60} value={settings.certificates_badge_label ?? DEFAULT_CERTIFICATES_LABEL} onChange={(event) => setSettings({ ...settings, certificates_badge_label: event.target.value })} /></CmsField>
     </>}
     {area === "seo" && <>
       <label className="flex items-start gap-2 text-sm"><input className="mt-0.5" type="checkbox" checked={settings.notes_index_enabled}
         onChange={(event) => setSettings({ ...settings, notes_index_enabled: event.target.checked })} /> Allow search engines to index the Notes portal</label>
+      <label className="flex items-start gap-2 text-sm"><input className="mt-0.5" type="checkbox" checked={settings.certificates_visible ?? DEFAULT_CERTIFICATES_VISIBLE}
+        onChange={(event) => setSettings({ ...settings, certificates_visible: event.target.checked })} /> Show public Certificates page (uncheck to hide with noindex)</label>
+      <CmsField label="Default article author"><Input required minLength={2} maxLength={120} value={settings.default_author ?? DEFAULT_ARTICLE_AUTHOR} onChange={(event) => setSettings({ ...settings, default_author: event.target.value })} /></CmsField>
       <p className="text-sm text-muted-foreground">Each resource also has its own indexing and canonical settings.</p>
     </>}
     {area === "ads" && <>

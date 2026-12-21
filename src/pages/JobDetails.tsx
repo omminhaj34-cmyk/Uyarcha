@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import Layout from "@/components/Layout";
 import Seo from "@/components/Seo";
 import { trackPortalEvent } from "@/lib/portalAnalytics";
-import { applicationLink, isCurrentJob, jobIdPattern, jobMeta, verifiedPostingDetails } from "@/lib/jobPages";
+import { EXTERNAL_APPLY_REL, applicationLink, isCurrentJob, jobIdPattern, jobMeta, verifiedPostingDetails } from "@/lib/jobPages";
 import { getPublishedJob } from "@/queries/jobs";
 import type { Job } from "@/types/job";
 
@@ -38,7 +38,14 @@ export default function JobDetails() {
         <Link to="/jobs/" className="text-sm font-semibold text-accent underline">Browse jobs</Link>
         {job ? (
           <article className="space-y-5 rounded-xl border border-border bg-card p-5 sm:p-8">
-            <Seo {...jobMeta(job)} />
+            <Seo
+              {...jobMeta(job)}
+              breadcrumbs={[
+                { label: "Home", path: "/" },
+                { label: "Jobs", path: "/jobs/" },
+                { label: job.title, path: jobMeta(job).path },
+              ]}
+            />
             <h1 className="font-display text-3xl font-bold text-foreground">{job.title}</h1>
             <p className="text-sm font-semibold text-muted-foreground">{[job.company_name, job.location, job.work_arrangement, job.employment_type].filter(Boolean).join(" · ")}</p>
             <p className="whitespace-pre-line break-words leading-relaxed text-foreground">{job.description}</p>
@@ -47,14 +54,33 @@ export default function JobDetails() {
             {job.application_deadline && <p>Application deadline <time dateTime={job.application_deadline}>{job.application_deadline}</time> (India time)</p>}
             {job.last_verified_at && <p>Employer link checked <time dateTime={job.last_verified_at}>{job.last_verified_at.slice(0, 10)}</time></p>}
             <div className="flex flex-wrap items-center gap-3">
-              {link && <a href={link} target="_blank" rel="noopener noreferrer" onClick={() => trackPortalEvent("job_apply_click", { job_id: job.id, employment_type: job.employment_type }, job.id)} className="rounded-lg bg-primary px-5 py-2.5 font-bold text-primary-foreground">{source === link ? "Apply on the employer site" : "Apply now"}</a>}
-              {source && source !== link && <a href={source} target="_blank" rel="noopener noreferrer" className="underline">Employer source</a>}
+              {link && (
+                <a
+                  href={link}
+                  target={link.startsWith("mailto:") ? undefined : "_blank"}
+                  rel={EXTERNAL_APPLY_REL}
+                  onClick={() => trackPortalEvent("job_apply_click", { job_id: job.id, employment_type: job.employment_type }, job.id)}
+                  className="rounded-lg bg-primary px-5 py-2.5 font-bold text-primary-foreground"
+                >
+                  {source === link ? "Apply on the employer site" : "Apply now"}
+                </a>
+              )}
+              {source && source !== link && (
+                <a href={source} target="_blank" rel="nofollow noopener noreferrer" className="underline">
+                  Employer source
+                </a>
+              )}
             </div>
           </article>
         ) : (
           <>
             <Seo title="Job availability | Uyarcha" noIndex />
             <h1 className="font-display text-3xl font-bold">{isLoading ? "Loading job…" : isError ? "Job details temporarily unavailable" : "Job opening unavailable"}</h1>
+            <p className="flex flex-wrap gap-4 text-sm font-semibold">
+              <Link to="/" className="text-accent underline">Back to Home</Link>
+              <Link to="/blog/" className="text-accent underline">Browse Blog</Link>
+              <Link to="/jobs/" className="text-accent underline">Browse Jobs</Link>
+            </p>
           </>
         )}
       </div>

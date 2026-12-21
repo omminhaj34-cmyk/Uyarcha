@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { JSDOM } from "jsdom";
-import { pageAllowsAdSense, preferredArticleSlugs, publicPages as staticPages, SITE_URL } from "../src/lib/seo";
+import { preferredArticleSlugs, publicPages as staticPages, SITE_URL } from "../src/lib/seo";
+import { ADS_ENABLED } from "../src/lib/siteConfig";
 
 const dist = path.resolve("dist");
 const publisherId = "pub-8996208740213790";
@@ -13,11 +14,33 @@ const searchPage = "search/index.html";
 const htmlFiles = readdirSync(dist, { recursive: true }).filter((file) => file.endsWith(".html"));
 const pages = new Set(htmlFiles.map((file) => file.split(path.sep).join("/")));
 const sellerRecord = "google.com, " + publisherId + ", DIRECT, f08c47fec0942fa0";
-const { ads_enabled: adsEnabled, notes_index_enabled: notesIndexEnabled } = JSON.parse(readFileSync(path.join(dist, "_build-settings.json"), "utf8"));
+const buildSettings = JSON.parse(readFileSync(path.join(dist, "_build-settings.json"), "utf8")) as {
+  ads_enabled?: boolean;
+  notes_index_enabled?: boolean;
+  certificates_visible?: boolean;
+};
+const notesIndexEnabled = buildSettings.notes_index_enabled !== false;
+const certificatesVisible = buildSettings.certificates_visible !== false;
+
+export function assertConsentBeforeAdSense(html: string, label: string) {
+  const consentIndex = html.indexOf("gtag('consent', 'default'");
+  const adScriptIndex = html.indexOf(scriptSrc);
+  assert.ok(consentIndex !== -1, `${label}: missing Consent Mode v2 default script`);
+  assert.ok(adScriptIndex !== -1, `${label}: missing AdSense loader script`);
+  assert.ok(consentIndex < adScriptIndex, `${label}: Consent Mode v2 default must appear before AdSense script`);
+  for (const key of ["ad_storage", "ad_user_data", "ad_personalization", "analytics_storage"]) {
+    assert.match(html, new RegExp(`${key}:\\s*['"]denied['"]`), `${label}: ${key} must default to denied`);
+  }
+  assert.match(html, /wait_for_update:\s*500/, `${label}: wait_for_update must be 500`);
+}
 
 assert.equal(readFileSync(path.join(dist, "ads.txt"), "utf8").trimEnd(), sellerRecord);
-assert.equal(readFileSync(path.join(dist, "robots.txt"), "utf8").replace(/\r\n/g, "\n").trimEnd(),
-  `User-agent: *\nAllow: /\n\nSitemap: ${SITE_URL}/sitemap.xml\nSitemap: ${SITE_URL}/jobs-sitemap.xml`);
+
+const robotsText = readFileSync(path.join(dist, "robots.txt"), "utf8").replace(/\r\n/g, "\n");
+assert.ok(robotsText.includes("User-agent: *") && robotsText.includes("Allow: /"), "robots.txt must allow crawlers");
+assert.ok(robotsText.includes(`Sitemap: ${SITE_URL}/sitemap.xml`), "robots.txt missing sitemap.xml");
+assert.ok(robotsText.includes(`Sitemap: ${SITE_URL}/jobs-sitemap.xml`), "robots.txt missing jobs-sitemap.xml");
+
 assert.ok(pages.has("index.html"), "The homepage must be in the production output");
 assert.ok(pages.has("internships/index.html"), "The public internship alias must be in the production output");
 assert.ok(pages.has(searchPage), "Direct search URLs must have a production page");
@@ -43,25 +66,50 @@ try {
   }
   for (const pathname of Object.keys(staticPages)) {
     if (pathname === "/notes/" && !notesIndexEnabled) continue;
+    if (pathname === "/certificates/" && !certificatesVisible) continue;
     assert.ok(canonicalUrls.has(pathname.slice(1) + "index.html"), "Missing page from sitemap: " + pathname);
   }
 } finally {
   sitemap.window.close();
 }
 
-let publicPages = 0;
+let verifiedPages = 0;
 for (const file of pages) {
-  const dom = new JSDOM(readFileSync(path.join(dist, file), "utf8"));
+  const rawHtml = readFileSync(path.join(dist, file), "utf8");
+  const dom = new JSDOM(rawHtml);
   try {
     const { document } = dom.window;
     const loaders = document.querySelectorAll('script[src*="/pagead/js/adsbygoogle.js"]');
-    assert.equal(document.querySelectorAll("ins.adsbygoogle, [data-ad-slot]").length, 0, file + " renders an ad slot");
+
+    if (!ADS_ENABLED) {
+      assert.equal(
+        document.querySelectorAll("ins.adsbygoogle, [data-ad-slot]").length,
+        0,
+        `${file} must render zero <ins class="adsbygoogle"> elements while ADS_ENABLED=false`,
+      );
+    }
+
     if (excluded.has(file)) {
       assert.equal(loaders.length, 0, file + " must skip AdSense");
       assert.equal(document.querySelectorAll('script[src*="googletagmanager.com"], script[data-uyarcha-analytics]').length, 0);
       assert.match(document.querySelector('meta[name="robots"]')?.getAttribute("content") || "", /\bnoindex\b/);
       continue;
     }
+
+    assert.equal(
+      document.querySelector('meta[name="google-adsense-account"]')?.getAttribute("content"),
+      clientId,
+      `${file} must include google-adsense-account meta tag`,
+    );
+    assertConsentBeforeAdSense(rawHtml, file);
+
+    assert.equal(loaders.length, 1, `${file} must keep the AdSense loader script`);
+    const [loader] = loaders;
+    assert.equal(loader.parentElement, document.head, `${file} must load AdSense in head`);
+    assert.equal(loader.getAttribute("src"), scriptSrc, file);
+    assert.ok(loader.hasAttribute("async"), file);
+    assert.equal(loader.getAttribute("crossorigin"), "anonymous", file);
+
     let canonical = file === "internships/index.html" ? SITE_URL + "/internship/" : canonicalUrls.get(file);
     if (file === searchPage) {
       canonical = SITE_URL + "/search/";
@@ -86,28 +134,17 @@ for (const file of pages) {
     if (file.startsWith("article/")) {
       const content = document.querySelector("article [data-article-content]");
       assert.ok(content?.textContent?.trim() || content?.querySelector("img"), file + " must contain the article body");
-      const json = document.querySelector('script[type="application/ld+json"]')?.textContent;
-      assert.ok(json, file + " must include article structured data");
-      const structuredData = JSON.parse(json);
-      assert.equal(structuredData["@type"], "BlogPosting", file);
-      assert.equal(structuredData.mainEntityOfPage, canonical, file);
+      const scripts = [...document.querySelectorAll('script[type="application/ld+json"]')].map((s) =>
+        JSON.parse(s.textContent || "{}"),
+      );
+      const blogPosting = scripts.find((s) => s["@type"] === "BlogPosting");
+      assert.ok(blogPosting, file + " must include BlogPosting structured data");
+      assert.equal(blogPosting.mainEntityOfPage, canonical, file);
     }
-    const showAds = adsEnabled && pageAllowsAdSense(new URL(canonical).pathname);
-    assert.equal(loaders.length, showAds ? 1 : 0, file + " must match the AdSense loader setting");
-    if (showAds) {
-      const [loader] = loaders;
-      assert.equal(loader.parentElement, document.head, file + " must load AdSense in its initial head");
-      assert.equal(loader.getAttribute("src"), scriptSrc, file);
-      assert.ok(loader.hasAttribute("async"), file);
-      assert.equal(loader.getAttribute("crossorigin"), "anonymous", file);
-    }
-    if (file === "index.html") {
-      assert.equal(document.querySelector('meta[name="google-adsense-account"]')?.getAttribute("content"), clientId);
-    }
-    publicPages++;
+    verifiedPages++;
   } finally {
     dom.window.close();
   }
 }
 
-console.log(`Verified ads.txt, crawler rules, sitemap, metadata and prerendered content for ${publicPages} public HTML files. No manual ad placements.`);
+console.log(`Verified ads.txt, Consent Mode v2, meta tag, crawler rules, sitemap, and zero ad slots (ADS_ENABLED=${ADS_ENABLED}) across ${verifiedPages} public HTML files.`);

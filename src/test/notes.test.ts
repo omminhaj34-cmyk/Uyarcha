@@ -431,7 +431,7 @@ describe("Cloudflare Pages routes", () => {
       ...document.querySelectorAll("a"),
     ].find(
       (anchor) =>
-        anchor.textContent === "Open Resource",
+        anchor.textContent === "External download",
     );
 
     expect(
@@ -444,7 +444,7 @@ describe("Cloudflare Pages routes", () => {
 
     expect(
       link?.getAttribute("rel"),
-    ).toBe("noopener noreferrer");
+    ).toBe("nofollow noopener noreferrer");
 
     expect(
       document.querySelector('a[href$="/download/"]'),
@@ -592,7 +592,7 @@ describe("Cloudflare Pages routes", () => {
 
     expect(
       await response.text(),
-    ).toContain("Open Resource");
+    ).toContain("External download");
 
     const call = backend.mock.calls
       .map(([url]) => url)
@@ -830,11 +830,11 @@ describe("Public Notes resource protection", () => {
     const dom = new JSDOM(await response.text());
 
     const link = [...dom.window.document.querySelectorAll("a")]
-      .find((anchor) => anchor.textContent === "Open Resource");
+      .find((anchor) => anchor.textContent === "External download");
 
     expect(link?.getAttribute("href")).toBe(published.external_url);
     expect(link?.getAttribute("target")).toBe("_blank");
-    expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(link?.getAttribute("rel")).toBe("nofollow noopener noreferrer");
 
     dom.window.close();
   });

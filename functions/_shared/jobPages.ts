@@ -1,4 +1,4 @@
-import { applicationLink, automationJobColumns, isCurrentJob, jobIdPattern, jobMeta, jobPath, jobPosting, publicJobColumns, verifiedPostingDetails } from "../../src/lib/jobPages";
+import { EXTERNAL_APPLY_REL, applicationLink, automationJobColumns, indiaDate, isCurrentJob, isExpiredJob, jobIdPattern, jobMeta, jobPath, jobPosting, publicJobColumns, verifiedPostingDetails } from "../../src/lib/jobPages";
 import type { Job } from "../../src/types/job";
 import { directoryPath, SITE_URL } from "../../src/lib/seo";
 import { escapeMarkup as esc, pagesPreview, siteHeaders, studyRead, type PagesContext } from "./pages";
@@ -17,11 +17,16 @@ async function readJob(context: PagesContext, id: string) {
 export async function publicJobPage(context: PagesContext) {
   const { pathname } = new URL(context.request.url);
   const id = directoryPath(pathname).split("/")[2] || "";
-  const unavailable = (status: 404 | 503) => {
-    const title = status === 404 ? "Job opening unavailable" : "Job details temporarily unavailable";
+  const unavailable = (status: 404 | 410 | 503) => {
+    const title =
+      status === 410
+        ? "Job opening expired"
+        : status === 404
+          ? "Job opening unavailable"
+          : "Job details temporarily unavailable";
     return renderPublicPage(context, {
       status, title: `${title} | Uyarcha`, description: title, path: "/jobs/", noIndex: true, ads: false,
-      content: `<h1 class="font-display text-3xl font-bold">${title}</h1><p><a class="underline" href="/jobs/">Browse jobs</a></p>`,
+      content: `<h1 class="font-display text-3xl font-bold">${title}</h1><p><a class="underline" href="/">Home</a> · <a class="underline" href="/blog/">Blog</a> · <a class="underline" href="/jobs/">Browse jobs</a></p>`,
     });
   };
   if (!jobIdPattern.test(id) || directoryPath(pathname) !== `/jobs/${id}/`) return unavailable(404);
@@ -32,7 +37,9 @@ export async function publicJobPage(context: PagesContext) {
   } catch {
     return unavailable(503);
   }
-  if (!job || !isCurrentJob(job)) return unavailable(404);
+  if (!job) return unavailable(404);
+  if (job.status === "published" && isExpiredJob(job)) return unavailable(410);
+  if (!isCurrentJob(job)) return unavailable(404);
   if (pathname !== jobPath(job.id)) {
     const headers = siteHeaders(context.request, "text/plain; charset=utf-8");
     headers.set("Location", jobPath(job.id));
@@ -47,6 +54,11 @@ export async function publicJobPage(context: PagesContext) {
   const schema = pagesPreview(context.request) ? undefined : jobPosting(job, html);
   return renderPublicPage(context, {
     ...jobMeta(job), ads: false, data: { id: "job-page-data", value: job },
+    crumbs: [
+      { label: "Home", path: "/" },
+      { label: "Jobs", path: "/jobs/" },
+      { label: job.title, path: jobPath(job.id) },
+    ],
     structured: schema ? [schema] : [],
     content: `<a href="/jobs/" class="text-accent underline">Browse jobs</a>
       <article class="space-y-5 rounded-xl border border-border bg-card p-5 sm:p-8">
@@ -56,8 +68,8 @@ export async function publicJobPage(context: PagesContext) {
         ${posting ? `<p>Originally posted <time datetime="${esc(posting.date_posted)}">${esc(posting.date_posted)}</time> · ${posting.city ? `${esc(posting.city)}, India` : "Open to remote applicants in India"}</p>` : ""}
         ${job.application_deadline ? `<p>Application deadline <time datetime="${esc(job.application_deadline)}">${esc(job.application_deadline)}</time> (India time)</p>` : ""}
         ${job.last_verified_at ? `<p>Employer link checked <time datetime="${esc(job.last_verified_at)}">${esc(job.last_verified_at.slice(0, 10))}</time></p>` : ""}
-        ${application ? `<a class="inline-flex rounded-lg bg-primary px-5 py-2.5 font-bold text-primary-foreground" href="${esc(application)}" target="_blank" rel="noopener noreferrer">${source === application ? "Apply on the employer site" : "Apply now"}</a>` : ""}
-        ${source && source !== application ? `<a class="underline" href="${esc(source)}" target="_blank" rel="noopener noreferrer">Employer source</a>` : ""}
+        ${application ? `<a class="inline-flex rounded-lg bg-primary px-5 py-2.5 font-bold text-primary-foreground" href="${esc(application)}"${application.startsWith("mailto:") ? "" : ' target="_blank"'} rel="${EXTERNAL_APPLY_REL}">${source === application ? "Apply on the employer site" : "Apply now"}</a>` : ""}
+        ${source && source !== application ? `<a class="underline" href="${esc(source)}" target="_blank" rel="nofollow noopener noreferrer">Employer source</a>` : ""}
       </article>`,
   });
 }
@@ -73,17 +85,23 @@ export async function jobSitemap(context: PagesContext) {
   if (!Number.isSafeInteger(page) || page < 1 || page > 5000) return response(`<urlset ${namespace}/>`, 404);
   const limit = 1000;
   try {
-    const rows = await studyRead<Array<Pick<Job, "id">>>(context.env, "jobs", {
-      select: "id", status: "eq.published", or: `(published_at.is.null,published_at.lte.${new Date().toISOString()})`,
-      order: "id", limit: String(limit), offset: String((page - 1) * limit),
+    const today = indiaDate();
+    const rows = await studyRead<Array<Pick<Job, "id" | "application_deadline">>>(context.env, "jobs", {
+      select: "id,application_deadline",
+      status: "eq.published",
+      and: `(or(published_at.is.null,published_at.lte.${new Date().toISOString()}),or(application_deadline.is.null,application_deadline.gte.${today}))`,
+      order: "id",
+      limit: String(limit),
+      offset: String((page - 1) * limit),
     }, !pageParam);
     if (!pageParam && rows.count > limit) {
       const indexes = Array.from({ length: Math.min(5000, Math.ceil(rows.count / limit)) }, (_, index) =>
         `<sitemap><loc>${SITE_URL}/jobs-sitemap.xml?page=${index + 1}</loc></sitemap>`);
       return response(`<sitemapindex ${namespace}>${indexes.join("\n")}</sitemapindex>`);
     }
-    const nodes = rows.data.filter(({ id }) => jobIdPattern.test(id)).map(({ id }) =>
-      `<url><loc>${SITE_URL}${jobPath(id)}</loc></url>`);
+    const nodes = rows.data
+      .filter((row) => jobIdPattern.test(row.id) && !isExpiredJob(row))
+      .map(({ id }) => `<url><loc>${SITE_URL}${jobPath(id)}</loc></url>`);
     return response(`<urlset ${namespace}>${nodes.join("\n")}</urlset>`, page > 1 && !nodes.length ? 404 : 200);
   } catch {
     return response(`<urlset ${namespace}/>`, 503);

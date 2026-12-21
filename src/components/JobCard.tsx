@@ -2,7 +2,7 @@ import { ArrowRight, MapPin, Clock, Building2, Globe } from "lucide-react";
 import type { Job } from "@/types/job";
 import { trackPortalEvent } from "@/lib/portalAnalytics";
 import { Link } from "react-router-dom";
-import { applicationLink, jobIdPattern, jobPath } from "@/lib/jobPages";
+import { EXTERNAL_APPLY_REL, applicationLink, jobIdPattern, jobPath } from "@/lib/jobPages";
 
 interface JobCardProps {
   job: Job;
@@ -72,21 +72,21 @@ const JobCard = ({ job }: JobCardProps) => {
             <a
               href={applyUrl}
               onClick={() => trackPortalEvent("job_apply_click", { job_id: job.id, employment_type: job.employment_type }, job.id)}
-              target="_blank"
-              rel="noopener noreferrer"
+              target={applyUrl.startsWith("mailto:") ? undefined : "_blank"}
+              rel={EXTERNAL_APPLY_REL}
               className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-bold hover:opacity-90 transition-opacity w-full sm:w-auto shadow-xs shrink-0"
             >
               <span>Apply Now</span>
               <ArrowRight className="w-4 h-4" />
             </a>
           ) : (
-            <a
-              href="/contact"
+            <Link
+              to="/contact/"
               className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-bold hover:opacity-90 transition-opacity w-full sm:w-auto shadow-xs shrink-0"
             >
               <span>Apply Now</span>
               <ArrowRight className="w-4 h-4" />
-            </a>
+            </Link>
           )}
         </div>
       </div>

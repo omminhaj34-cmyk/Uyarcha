@@ -128,4 +128,13 @@ describe("safeRichText", () => {
       html: "<p>Recovered</p>",
     });
   });
+
+  it("demotes body <h1> headings to <h2> while keeping inner text intact", () => {
+    const result = safeRichText("<h1>Section Title</h1><p>Body text</p>");
+
+    expect(result).toEqual({
+      success: true,
+      html: "<h2>Section Title</h2><p>Body text</p>",
+    });
+  });
 });

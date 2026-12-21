@@ -98,7 +98,7 @@ const Contact = () => {
 
           <h1 className="font-display text-4xl md:text-5xl font-bold mb-6">Contact Us</h1>
           <p className="text-xl text-muted-foreground mb-12 max-w-2xl">
-            Do you have a question, inquiry, or suggestion regarding <Link to="/about" className="text-accent hover:underline">Uyarcha</Link>? Or perhaps you've built a new AI tool you'd like us to review? We would love to hear from you.
+            Do you have a question, inquiry, or suggestion regarding <Link to="/about/" className="text-accent hover:underline">Uyarcha</Link>? Or perhaps you've built a new AI tool you'd like us to review? We would love to hear from you.
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-12">
@@ -219,7 +219,7 @@ const Contact = () => {
                   )}
                 </button>
                 <p className="text-xs text-center text-muted-foreground mt-4">
-                  For information on how we handle your data, please see our <Link to="/privacy-policy" className="hover:text-accent underline">Privacy Policy</Link>.
+                  For information on how we handle your data, please see our <Link to="/privacy-policy/" className="hover:text-accent underline">Privacy Policy</Link>.
                 </p>
               </form>
             </div>

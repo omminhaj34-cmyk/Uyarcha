@@ -16,6 +16,8 @@ import {
 } from "./pages";
 
 import { readHomePosts } from "./postQueries";
+import { wrapSsrPage } from "./siteLayout";
+import { dedupeHomeSections } from "../../src/lib/homeFeed";
 
 function articleCards(posts: Article[]): string {
   return posts.map((post) => `
@@ -110,11 +112,14 @@ function unavailable(
         <title>Temporarily unavailable | Uyarcha</title>
       </head>
 
-      <body>
-        <main style="max-width:720px;margin:80px auto;padding:24px">
-          <h1>Uyarcha is temporarily unavailable</h1>
+      <body style="font-family:system-ui;margin:0">
+        ${wrapSsrPage(
+          "/",
+          `<h1>Uyarcha is temporarily unavailable</h1>
           <p>Please try again shortly.</p>
-        </main>
+          <p><a href="/blog/">Browse Blog</a> · <a href="/jobs/">Browse Jobs</a></p>`,
+          "container max-w-4xl space-y-4 py-16",
+        )}
       </body>
     </html>
   `;
@@ -143,12 +148,13 @@ export async function homePage(
   }
 
   try {
-    const [posts, templateResponse, allowAds] =
+    const [rawPosts, templateResponse, allowAds] =
       await Promise.all([
         readHomePosts(context),
         asset(context, "/_notes-template"),
         adsEnabled(context),
       ]);
+    const posts = dedupeHomeSections(rawPosts);
 
     if (!templateResponse.ok) {
       throw new Error("Homepage template unavailable");
@@ -194,28 +200,9 @@ export async function homePage(
       `<meta data-rh="true" name="twitter:image" content="${SITE_URL}/favicon.jpeg">`,
     ].join("\n");
 
-    const body = `
-      <header class="border-b border-border">
-        <nav
-          aria-label="Main navigation"
-          class="container flex flex-wrap items-center gap-5 py-4"
-        >
-          <a class="font-display text-2xl font-bold" href="/">
-            Uyarcha
-          </a>
-
-          <a href="/">Home</a>
-          <a href="/blog/">Blog</a>
-          <a href="/jobs/">Jobs</a>
-          <a href="/notes/">Notes</a>
-          <a href="/certificates/">Certificates</a>
-          <a href="/about/">About</a>
-          <a href="/contact/">Contact</a>
-          <a href="/privacy-policy/">Privacy Policy</a>
-        </nav>
-      </header>
-
-      <main class="container space-y-12 py-10">
+    const body = wrapSsrPage(
+      "/",
+      `
         <h1 class="font-display text-4xl font-bold">
           Uyarcha
         </h1>
@@ -244,8 +231,9 @@ export async function homePage(
         >
           Browse All Articles
         </a>
-      </main>
-    `;
+      `,
+      "container space-y-12 py-10",
+    );
 
     if (!allowAds) {
       template = template.replace(

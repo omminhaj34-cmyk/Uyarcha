@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { DEFAULT_ARTICLE_AUTHOR } from "./siteConfig";
 import type { Article } from "@/types/post";
 import type {
   TablesInsert,
@@ -395,7 +396,7 @@ export async function publishPost(
       featured: Boolean(postData.featured),
 
       author:
-        postData.author || "Uyarcha Editorial",
+        postData.author?.trim() || DEFAULT_ARTICLE_AUTHOR,
 
       seo_title:
         postData.seo_title?.trim() || null,
@@ -550,7 +551,7 @@ export async function updateExistingPost(
       featured: Boolean(postData.featured),
 
       author:
-        postData.author || "Uyarcha Editorial",
+        postData.author?.trim() || DEFAULT_ARTICLE_AUTHOR,
 
       seo_title:
         postData.seo_title?.trim() || null,

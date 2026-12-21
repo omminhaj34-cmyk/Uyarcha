@@ -7,7 +7,10 @@ import Sidebar from "@/components/Sidebar";
 import Seo from "@/components/Seo";
 import { calculateReadTime, incrementViews, getRelatedPosts } from "@/lib/db";
 import { getImageUrl } from "@/lib/supabase";
-import { articlePath, SITE_URL } from "@/lib/seo";
+import { articlePath, authorPath, SITE_URL } from "@/lib/seo";
+import { authorSlug, DEFAULT_ARTICLE_AUTHOR, DEFAULT_ARTICLE_AUTHOR_BIO } from "@/lib/siteConfig";
+import { useStudySettings } from "@/lib/studyApi";
+import { getAuthorBySlug } from "@/queries/authors";
 import { useArticle } from "@/hooks/usePosts";
 import { relatedPostsKey } from "@/queries/postKeys";
 import PageLoader from "@/components/PageLoader";
@@ -15,6 +18,8 @@ import ErrorFallback from "@/components/ErrorFallback";
 import { Facebook, Linkedin, Link2, Clock, Eye, Calendar, User } from "lucide-react";
 import { articleText } from "@/lib/sanitize";
 import { safeRichText } from "@/lib/safeRichText";
+import { buildSupabaseSrcSet, imageAltFallback } from "@/lib/imageUtils";
+import AdSlot from "@/components/AdSlot";
 
 const XIcon = ({ className }: { className?: string }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
@@ -30,6 +35,16 @@ const ArticlePage = () => {
 
   const richText = safeRichText(post?.content);
   const contentValid = richText.success === true;
+  const { data: siteSettings } = useStudySettings();
+  const defaultAuthor = siteSettings?.default_author?.trim() || DEFAULT_ARTICLE_AUTHOR;
+  const displayAuthor = post?.author?.trim() || defaultAuthor;
+  const resolvedAuthorSlug = authorSlug(displayAuthor);
+
+  const { data: authorProfile } = useQuery({
+    queryKey: ["author-profile", resolvedAuthorSlug, defaultAuthor],
+    queryFn: () => getAuthorBySlug(resolvedAuthorSlug, defaultAuthor),
+    enabled: Boolean(post && contentValid),
+  });
 
   const { data: relatedPosts = [] } = useQuery({
     queryKey: relatedPostsKey(post?.category, post?.id),
@@ -54,10 +69,17 @@ const ArticlePage = () => {
     return (
         <Layout>
             <Seo title={isError ? "Article unavailable | Uyarcha" : "Article not found | Uyarcha"} noIndex={true} />
-            <ErrorFallback 
-                message={isError ? "We couldn't load this article. Please try again." : "We couldn't find the article you're looking for."}
-                onRetry={refetch}
-            />
+            <div className="container max-w-4xl py-14 space-y-6">
+              <ErrorFallback
+                  message={isError ? "We couldn't load this article. Please try again." : "We couldn't find the article you're looking for."}
+                  onRetry={refetch}
+              />
+              <div className="flex flex-wrap gap-3 justify-center">
+                <Link to="/" className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Back to Home</Link>
+                <Link to="/blog/" className="rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground hover:bg-secondary">Browse Blog</Link>
+                <Link to="/jobs/" reloadDocument className="rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground hover:bg-secondary">Explore Jobs</Link>
+              </div>
+            </div>
         </Layout>
     );
   }
@@ -101,12 +123,22 @@ const ArticlePage = () => {
   };
 
   const bodyText = articleText(richText.html);
+  const wordCount = bodyText ? bodyText.split(/\s+/).filter(Boolean).length : 0;
   const excerpt = articleText(post.seo_description || post.excerpt) || bodyText;
   const description = excerpt.length > 160 ? `${excerpt.slice(0, 157).trimEnd()}…` : excerpt;
   const image = getImageUrl(post.image);
   const language = /[\u0d00-\u0d7f]/u.test(post.title) ? "ml" : "en";
   const published = new Date(post.publish_date || post.created_at);
   const publishedAt = Number.isNaN(published.getTime()) ? undefined : published.toISOString();
+  const modified = new Date(post.updated_at || post.publish_date || post.created_at);
+  const modifiedAt = Number.isNaN(modified.getTime()) ? publishedAt : modified.toISOString();
+  const targetAuthorPath = authorPath(resolvedAuthorSlug);
+  const bioProfile = authorProfile ?? {
+    slug: resolvedAuthorSlug,
+    name: displayAuthor,
+    role: "Author",
+    bio: DEFAULT_ARTICLE_AUTHOR_BIO,
+  };
 
   return (
     <Layout>
@@ -115,14 +147,26 @@ const ArticlePage = () => {
         description={description}
         path={articlePath(post.canonicalSlug || post.slug)}
         image={image || undefined}
-        article={{ headline: post.title, publishedAt, author: post.author, language }}
+        article={{
+          headline: post.title,
+          publishedAt,
+          modifiedAt,
+          author: displayAuthor,
+          authorSlug: resolvedAuthorSlug,
+          language,
+        }}
+        breadcrumbs={[
+          { label: "Home", path: "/" },
+          { label: "Blog", path: "/blog/" },
+          { label: post.title, path: articlePath(post.canonicalSlug || post.slug) },
+        ]}
       />
 
       <article className="container py-8 max-w-7xl" lang={language}>
         <nav aria-label="Breadcrumb" className="mb-8 flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
           <Link to="/" className="hover:text-accent transition-colors">Home</Link>
           <span aria-hidden="true">/</span>
-          <Link to="/blog" className="hover:text-accent transition-colors">Blog</Link>
+          <Link to="/blog/" className="hover:text-accent transition-colors">Blog</Link>
           <span aria-hidden="true">/</span>
           <span aria-current="page" className="min-w-0 font-medium text-foreground [overflow-wrap:anywhere]">{post.title}</span>
         </nav>
@@ -134,12 +178,15 @@ const ArticlePage = () => {
               <h1 className="font-display text-4xl md:text-5xl font-bold tracking-tight text-foreground leading-tight">{post.title}</h1>
               
               <div className="flex flex-wrap items-center gap-6 text-sm text-muted-foreground pb-6 border-b border-border">
-                {post.author && (
-                  <div className="flex items-center gap-2">
-                    <User size={16} />
-                    <span className="font-medium text-foreground">{post.author}</span>
-                  </div>
-                )}
+                <div className="flex items-center gap-2">
+                  <User size={16} aria-hidden="true" />
+                  <Link
+                    to={targetAuthorPath}
+                    className="font-medium text-foreground hover:text-accent hover:underline"
+                  >
+                    {displayAuthor}
+                  </Link>
+                </div>
                 <div className="flex items-center gap-2">
                     <Calendar size={16} />
                     <time dateTime={publishedAt}>{publishedAt && published.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })}</time>
@@ -174,10 +221,20 @@ const ArticlePage = () => {
             <div className="rounded-2xl overflow-hidden aspect-video shadow-2xl">
               <img 
                 src={image || "/placeholder.svg"}
-                alt={post.title} 
+                srcSet={buildSupabaseSrcSet(image, [400, 800, 1200], "cover")}
+                sizes="(max-width: 1024px) 100vw, 66vw"
+                width={1200}
+                height={675}
+                alt={imageAltFallback(post.title, "Article cover image")}
                 className="w-full h-full object-cover bg-muted" 
-                onError={(e) => { (e.target as HTMLImageElement).src = "/placeholder.svg"; }}
+                onError={(e) => {
+                  const target = e.target as HTMLImageElement;
+                  target.srcset = "";
+                  target.src = "/placeholder.svg";
+                }}
                 loading="eager"
+                decoding="async"
+                fetchPriority="high"
               />
             </div>
 
@@ -189,16 +246,52 @@ const ArticlePage = () => {
               dangerouslySetInnerHTML={{ __html: richText.html }}
             />
 
+            <AdSlot slotId="article-in-content" wordCount={wordCount} />
+
 
             {post.tags && post.tags.length > 0 && (
                 <div className="flex flex-wrap gap-2 pt-12 border-t border-border">
                 {post.tags.map(tag => (
-                  <Link key={tag} to={`/blog?tag=${encodeURIComponent(tag)}`} className="px-3 py-1 bg-muted rounded-md text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors">
+                  <Link key={tag} to={`/blog/?tag=${encodeURIComponent(tag)}`} className="px-3 py-1 bg-muted rounded-md text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors">
                     #{tag}
                   </Link>
                 ))}
               </div>
             )}
+
+            {/* Author Bio Box */}
+            <section
+              aria-label="About the author"
+              className="mt-10 rounded-2xl border border-border bg-card p-6 flex flex-col sm:flex-row gap-4 items-start"
+            >
+              <div className="w-12 h-12 rounded-full bg-accent/10 text-accent flex items-center justify-center shrink-0">
+                <User className="w-6 h-6" aria-hidden="true" />
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    to={targetAuthorPath}
+                    className="font-display text-lg font-bold text-foreground hover:text-accent hover:underline"
+                  >
+                    {bioProfile.name}
+                  </Link>
+                  {bioProfile.role && (
+                    <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-secondary text-muted-foreground">
+                      {bioProfile.role}
+                    </span>
+                  )}
+                </div>
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  {bioProfile.bio}
+                </p>
+                <Link
+                  to={targetAuthorPath}
+                  className="inline-block text-xs font-semibold text-accent hover:underline pt-1"
+                >
+                  View author profile
+                </Link>
+              </div>
+            </section>
 
             {/* Feature 3: Related Articles */}
             <section className="pt-16 mt-16 border-t border-border">

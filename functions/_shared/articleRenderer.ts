@@ -1,8 +1,18 @@
 import {
   articlePath,
+  authorPath,
   SITE_URL,
   serializeJson,
 } from "../../src/lib/seo";
+import {
+  authorSlug,
+  DEFAULT_ARTICLE_AUTHOR,
+  DEFAULT_ARTICLE_AUTHOR_BIO,
+} from "../../src/lib/siteConfig";
+import {
+  buildSupabaseSrcSet,
+  imageAltFallback,
+} from "../../src/lib/imageUtils";
 
 import type { Article } from "../../src/types/post";
 
@@ -15,6 +25,8 @@ import {
 } from "./pages";
 
 import { sanitizeHtml } from "./sanitizeHtml";
+import { demoteTopLevelHeadings } from "../../shared/demoteHeading";
+import { wrapSsrPage } from "./siteLayout";
 
 import { parseFragment } from "parse5";
 import type { DefaultTreeAdapterMap } from "parse5";
@@ -112,7 +124,7 @@ export async function renderArticle(
     throw new Error("Invalid article HTML template");
   }
 
-  const content = sanitizeHtml(post.content);
+  const content = demoteTopLevelHeadings(sanitizeHtml(post.content));
 
   const excerpt =
     plainText(post.seo_description || post.excerpt || "") ||
@@ -150,6 +162,18 @@ export async function renderArticle(
     ? undefined
     : published.toISOString();
 
+  const modified = new Date(
+    post.updated_at || post.publish_date || post.created_at,
+  );
+  const modifiedAt = Number.isNaN(modified.getTime())
+    ? publishedAt
+    : modified.toISOString();
+
+  const authorName = post.author?.trim() || DEFAULT_ARTICLE_AUTHOR;
+  const resolvedAuthorSlug = authorSlug(authorName);
+  const resolvedAuthorPath = authorPath(resolvedAuthorSlug);
+  const resolvedAuthorUrl = new URL(resolvedAuthorPath, SITE_URL).href;
+
   const structuredData = {
     "@context": "https://schema.org",
     "@type": "BlogPosting",
@@ -157,21 +181,46 @@ export async function renderArticle(
     description,
     mainEntityOfPage: canonical,
     datePublished: publishedAt,
+    dateModified: modifiedAt,
     inLanguage: language,
     image: image || undefined,
 
-    author: post.author
-      ? {
-          "@type": "Person",
-          name: post.author,
-        }
-      : undefined,
+    author: {
+      "@type": "Person",
+      name: authorName,
+      url: resolvedAuthorUrl,
+    },
 
     publisher: {
       "@type": "Organization",
       name: "Uyarcha",
       url: SITE_URL,
     },
+  };
+
+  const breadcrumbData = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      {
+        "@type": "ListItem",
+        position: 1,
+        name: "Home",
+        item: `${SITE_URL}/`,
+      },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: "Blog",
+        item: `${SITE_URL}/blog/`,
+      },
+      {
+        "@type": "ListItem",
+        position: 3,
+        name: post.title,
+        item: canonical,
+      },
+    ],
   };
 
   const metadata = `
@@ -193,6 +242,11 @@ export async function renderArticle(
         ? `<meta data-rh="true" property="article:published_time" content="${esc(publishedAt)}">`
         : ""
     }
+    ${
+      modifiedAt
+        ? `<meta data-rh="true" property="article:modified_time" content="${esc(modifiedAt)}">`
+        : ""
+    }
 
     <meta data-rh="true" name="twitter:card" content="${image ? "summary_large_image" : "summary"}">
     <meta data-rh="true" name="twitter:title" content="${esc(title)}">
@@ -200,21 +254,10 @@ export async function renderArticle(
     <meta data-rh="true" name="twitter:image" content="${esc(socialImage)}">
 
     <script data-rh="true" type="application/ld+json">${serializeJson(structuredData)}</script>
+    <script data-rh="true" type="application/ld+json">${serializeJson(breadcrumbData)}</script>
 `;
 
-  const body = `
-    <header class="border-b border-border bg-card">
-      <nav class="container flex flex-wrap items-center gap-6 py-4">
-        <a href="/" class="text-2xl font-bold">Uyarcha</a>
-        <a href="/">Home</a>
-        <a href="/blog/">Blog</a>
-        <a href="/jobs/">Jobs</a>
-        <a href="/notes/">Notes</a>
-        <a href="/certificates/">Certificates</a>
-      </nav>
-    </header>
-
-    <main class="container max-w-7xl py-8">
+  const mainContent = `
       <article lang="${language}" class="max-w-4xl space-y-8">
 
         <nav aria-label="Breadcrumb">
@@ -232,11 +275,7 @@ export async function renderArticle(
             ${esc(post.title)}
           </h1>
 
-          ${
-            post.author
-              ? `<p>${esc(post.author)}</p>`
-              : ""
-          }
+          <p><a class="font-medium hover:text-accent hover:underline" href="${esc(resolvedAuthorPath)}">${esc(authorName)}</a></p>
 
           ${
             publishedAt
@@ -254,9 +293,13 @@ export async function renderArticle(
 
         <img
           src="${esc(image || "/placeholder.svg")}"
-          alt="${esc(post.title)}"
+          ${image && buildSupabaseSrcSet(image, [400, 800, 1200], "cover") ? `srcset="${esc(buildSupabaseSrcSet(image, [400, 800, 1200], "cover"))}" sizes="(max-width: 1024px) 100vw, 66vw"` : ""}
+          width="1200"
+          height="675"
+          alt="${esc(imageAltFallback(post.title, "Article cover image"))}"
           class="w-full rounded-2xl object-cover"
           loading="eager"
+          decoding="async"
         >
 
         <div
@@ -266,13 +309,22 @@ export async function renderArticle(
           ${content}
         </div>
 
+        <aside aria-label="About the author" class="rounded-2xl border border-border bg-card p-6 space-y-1.5">
+          <p class="font-display text-lg font-bold">
+            <a class="hover:text-accent hover:underline" href="${esc(resolvedAuthorPath)}">${esc(authorName)}</a>
+          </p>
+          <p class="text-sm text-muted-foreground">${esc(DEFAULT_ARTICLE_AUTHOR_BIO)}</p>
+          <p><a class="text-xs font-semibold text-accent hover:underline" href="${esc(resolvedAuthorPath)}">View author profile</a></p>
+        </aside>
+
         <p>
           <a href="/blog/">Browse more articles</a>
         </p>
 
       </article>
-    </main>
   `;
+
+  const body = wrapSsrPage("/blog/", mainContent, "container max-w-7xl py-8");
 
   if (!(await adsEnabled(context))) {
     template = template.replace(

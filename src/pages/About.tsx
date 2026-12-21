@@ -328,7 +328,7 @@ const About = () => {
             </ul>
             <p className="text-xs text-muted-foreground">
               For complete details on how advertising cookies are utilized and how you can manage your personalized ad preferences, please consult our{" "}
-              <Link to="/privacy-policy" className="text-accent underline hover:opacity-90">
+              <Link to="/privacy-policy/" className="text-accent underline hover:opacity-90">
                 Privacy Policy
               </Link>.
             </p>
@@ -348,20 +348,20 @@ const About = () => {
           </p>
           <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
             <Link
-              to="/contact"
+              to="/contact/"
               className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-accent text-accent-foreground font-bold text-sm hover:opacity-90 transition-all shadow-md shadow-accent/20"
             >
               <span>Contact Page</span>
               <ArrowRight size={14} />
             </Link>
             <Link
-              to="/privacy-policy"
+              to="/privacy-policy/"
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-border text-foreground font-bold text-sm hover:bg-card transition-colors"
             >
               <span>Privacy Policy</span>
             </Link>
             <Link
-              to="/blog"
+              to="/blog/"
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-border text-foreground font-bold text-sm hover:bg-card transition-colors"
             >
               <span>Browse Articles</span>

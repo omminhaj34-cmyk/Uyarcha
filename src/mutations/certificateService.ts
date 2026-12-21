@@ -3,8 +3,52 @@ import type { Certificate } from "@/types/certificate";
 import type { TablesInsert } from "@/types/database.generated";
 import { uploadImage } from "@/lib/publishService";
 import { isValidPrice, DEFAULT_CURRENCY } from "@/lib/currency";
+import { findDuplicateCertificate } from "@/lib/certificates";
 
-export async function saveCertificate(data: Partial<Certificate>, imageFile?: File | null) {
+function escapeIlike(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
+async function assertUniqueCertificate(
+  candidate: { id?: string; title: string; issuer: string },
+  existingCertificates?: readonly Pick<Certificate, "id" | "title" | "issuer">[],
+) {
+  if (existingCertificates) {
+    if (findDuplicateCertificate(candidate, existingCertificates)) {
+      throw new Error("A certificate with this title and issuer already exists.");
+    }
+    return;
+  }
+
+  const probe = supabase.from("certificates").select("id,title,issuer") as unknown as {
+    ilike?: (column: string, pattern: string) => {
+      ilike?: (column: string, pattern: string) => Promise<{
+        data: Array<Pick<Certificate, "id" | "title" | "issuer">> | null;
+        error: { message: string } | null;
+      }>;
+    };
+  };
+
+  if (typeof probe.ilike !== "function") {
+    return;
+  }
+
+  const second = probe.ilike("title", escapeIlike(candidate.title.trim()));
+  if (!second || typeof second.ilike !== "function") {
+    return;
+  }
+
+  const { data, error } = await second.ilike("issuer", escapeIlike(candidate.issuer.trim()));
+  if (!error && Array.isArray(data) && findDuplicateCertificate(candidate, data)) {
+    throw new Error("A certificate with this title and issuer already exists.");
+  }
+}
+
+export async function saveCertificate(
+  data: Partial<Certificate>,
+  imageFile?: File | null,
+  existingCertificates?: readonly Pick<Certificate, "id" | "title" | "issuer">[],
+) {
   try {
     // 1. Validation
     if (!data.title?.trim()) {
@@ -13,6 +57,11 @@ export async function saveCertificate(data: Partial<Certificate>, imageFile?: Fi
     if (!data.issuer?.trim()) {
       throw new Error("Certificate issuer is required.");
     }
+
+    await assertUniqueCertificate(
+      { id: data.id, title: data.title, issuer: data.issuer },
+      existingCertificates,
+    );
 
     const pricingType = data.pricing_type === "paid" ? "paid" : "free";
 

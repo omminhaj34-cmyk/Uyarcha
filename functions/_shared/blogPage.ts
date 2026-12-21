@@ -17,6 +17,7 @@ import {
   readBlogPosts,
   type BlogFilters,
 } from "./postQueries";
+import { wrapSsrPage } from "./siteLayout";
 
 import type { Article } from "../../src/types/post";
 
@@ -99,14 +100,14 @@ function unavailable(
         <title>Blog temporarily unavailable | Uyarcha</title>
       </head>
 
-      <body>
-        <main style="max-width:720px;margin:80px auto;padding:24px">
-          <h1>Blog temporarily unavailable</h1>
-
+      <body style="font-family:system-ui;margin:0">
+        ${wrapSsrPage(
+          "/blog/",
+          `<h1>Blog temporarily unavailable</h1>
           <p>Please try again shortly.</p>
-
-          <a href="/">Return to Uyarcha</a>
-        </main>
+          <p><a href="/">Return to Home</a> · <a href="/jobs/">Browse Jobs</a></p>`,
+          "container max-w-4xl space-y-4 py-16",
+        )}
       </body>
     </html>
   `;
@@ -245,36 +246,23 @@ export async function blogPage(
 
       isFiltered
         ? '<meta name="robots" content="noindex, follow">'
-        : "",
+        : `<script data-rh="true" type="application/ld+json">${serializeJson({
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_URL}/` },
+              { "@type": "ListItem", position: 2, name: "Blog", item: canonical },
+            ],
+          })}</script>`,
     ].join("\n");
 
     const heading =
       filters.category ||
       (filters.search ? "Search results" : "The Feed");
 
-    const body = `
-      <header class="border-b border-border">
-        <nav
-          aria-label="Main navigation"
-          class="container flex flex-wrap items-center gap-5 py-4"
-        >
-          <a class="font-display text-2xl font-bold" href="/">
-            Uyarcha
-          </a>
-
-          <a href="/">Home</a>
-          <a href="/blog/">Blog</a>
-          <a href="/jobs/">Jobs</a>
-          <a href="/notes/">Notes</a>
-          <a href="/certificates/">Certificates</a>
-          <a href="/about/">About</a>
-          <a href="/contact/">Contact</a>
-          <a href="/privacy-policy/">Privacy Policy</a>
-        </nav>
-      </header>
-
-      <main class="container space-y-10 py-10">
-
+    const body = wrapSsrPage(
+      "/blog/",
+      `
         <nav aria-label="Breadcrumb">
           <a href="/">Home</a> / Blog Feed
         </nav>
@@ -346,9 +334,9 @@ export async function blogPage(
               </section>
             `
         }
-
-      </main>
-    `;
+      `,
+      "container space-y-10 py-10",
+    );
 
     // Remove advertisements from filtered or empty results
     if (!allowAds || isFiltered || posts.length === 0) {

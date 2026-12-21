@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { X, Save, Upload, Briefcase, Globe, AlertCircle, Building2, MapPin } from "lucide-react";
+import { X, Save, Upload, Briefcase, Globe, AlertCircle, Building2, MapPin, Calendar, AlertTriangle } from "lucide-react";
+import { isValidIsoDate, validateApplicationInput } from "@/lib/jobPages";
 import type { Job, JobInput, WorkArrangement, EmploymentType, JobStatus } from "@/types/job";
 
 interface JobFormModalProps {
@@ -49,6 +50,7 @@ const JobFormModal = ({
     employment_type: "Full-time",
     location: "",
     application_url: "",
+    application_deadline: "",
     status: "published",
     image_url: "",
   });
@@ -69,6 +71,7 @@ const JobFormModal = ({
         employment_type: job.employment_type || "Full-time",
         location: job.location || "",
         application_url: job.application_url || "",
+        application_deadline: job.application_deadline || "",
         status: job.status || "published",
         image_url: job.image_url || "",
       });
@@ -84,6 +87,7 @@ const JobFormModal = ({
         employment_type: internshipOnly ? "Internship" : "Full-time",
         location: "",
         application_url: "",
+        application_deadline: "",
         status: "published",
         image_url: "",
       });
@@ -123,14 +127,16 @@ const JobFormModal = ({
       return;
     }
 
-    let application_url = formData.application_url?.trim() || "";
-    if (
-      application_url &&
-      !application_url.startsWith("http://") &&
-      !application_url.startsWith("https://") &&
-      !application_url.startsWith("mailto:")
-    ) {
-      application_url = `https://${application_url}`;
+    const linkCheck = validateApplicationInput(formData.application_url);
+    if (!linkCheck.ok) {
+      setErrorMessage(linkCheck.error || "Please enter a valid application URL or email address.");
+      return;
+    }
+
+    const application_deadline = formData.application_deadline?.trim() || "";
+    if (application_deadline && !isValidIsoDate(application_deadline)) {
+      setErrorMessage("Application deadline must be a valid YYYY-MM-DD date.");
+      return;
     }
 
     const finalStatus: JobStatus = draftOnly ? "draft" : targetStatus || formData.status || "published";
@@ -143,7 +149,8 @@ const JobFormModal = ({
       work_arrangement: (formData.work_arrangement as WorkArrangement) || "Remote",
       employment_type: (formData.employment_type as EmploymentType) || "Full-time",
       location: formData.location?.trim() || null,
-      application_url: application_url || null,
+      application_url: linkCheck.normalized,
+      application_deadline: application_deadline || null,
       status: finalStatus,
       image_url: formData.image_url || null,
     };
@@ -329,13 +336,17 @@ const JobFormModal = ({
             </div>
 
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground block mb-1.5">
-                Application URL (Optional)
+              <label
+                htmlFor="job-application-url"
+                className="text-xs font-bold uppercase tracking-wider text-muted-foreground block mb-1.5"
+              >
+                Application URL or Email (Optional)
               </label>
               <div className="relative">
                 <input
+                  id="job-application-url"
                   type="text"
-                  placeholder="https://company.com/apply or mailto:hr@co.com"
+                  placeholder="https://company.com/apply or careers@company.com"
                   value={formData.application_url || ""}
                   onChange={(e) =>
                     setFormData({ ...formData, application_url: e.target.value })
@@ -344,6 +355,39 @@ const JobFormModal = ({
                 />
                 <Globe className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
+              {validateApplicationInput(formData.application_url).isShortener && (
+                <div
+                  role="status"
+                  className="mt-2 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                  <span>
+                    This link uses a URL shortener (such as tinyurl or bit.ly). Direct employer application URLs are strongly recommended.
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Application Deadline */}
+          <div>
+            <label
+              htmlFor="job-application-deadline"
+              className="text-xs font-bold uppercase tracking-wider text-muted-foreground block mb-1.5"
+            >
+              Application Deadline (Optional)
+            </label>
+            <div className="relative max-w-xs">
+              <input
+                id="job-application-deadline"
+                type="date"
+                value={formData.application_deadline || ""}
+                onChange={(e) =>
+                  setFormData({ ...formData, application_deadline: e.target.value })
+                }
+                className="w-full bg-card border border-border rounded-xl pl-10 pr-4 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-accent"
+              />
+              <Calendar className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
           </div>
 

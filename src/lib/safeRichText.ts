@@ -1,4 +1,5 @@
 import { sanitizeArticleContent } from "./sanitize";
+import { demoteTopLevelHeadings } from "../../shared/demoteHeading";
 
 export type RichTextResult =
   | {
@@ -16,7 +17,7 @@ export function safeRichText(
   try {
     return {
       success: true,
-      html: sanitizeArticleContent(content ?? ""),
+      html: demoteTopLevelHeadings(sanitizeArticleContent(content ?? "")),
     };
   } catch (error) {
     const message =

@@ -5,6 +5,7 @@
     "/blog",
     "/blog/*",
     "/article/*",
+    "/author/*",
     "/admin",
     "/admin/*",
     "/notes",

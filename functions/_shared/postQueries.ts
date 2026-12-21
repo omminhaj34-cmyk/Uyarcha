@@ -11,6 +11,13 @@ import {
 import {
   preferredArticleSlugs,
 } from "../../src/lib/seo";
+import { dedupeHomeSections } from "../../src/lib/homeFeed";
+import {
+  authorSlug,
+  DEFAULT_ARTICLE_AUTHOR,
+  DEFAULT_ARTICLE_AUTHOR_BIO,
+  type AuthorProfile,
+} from "../../src/lib/siteConfig";
 
 const CARD_COLUMNS =
   "id,title,slug,excerpt,category,publish_date,image,views,status,featured,created_at,tags";
@@ -37,7 +44,7 @@ export async function readPublicArticle(
   const params = {
     ...filters,
     slug: `eq.${slug}`,
-    select: `${ARTICLE_COLUMNS},author`,
+    select: `${ARTICLE_COLUMNS},author,updated_at`,
     limit: "1",
   };
 
@@ -59,16 +66,35 @@ export async function readPublicArticle(
       throw error;
     }
 
-    const { data } = await studyRead<Article[]>(
-      context.env,
-      "posts",
-      {
-        ...params,
-        select: ARTICLE_COLUMNS,
-      },
-    );
+    try {
+      const { data } = await studyRead<Article[]>(
+        context.env,
+        "posts",
+        {
+          ...params,
+          select: `${ARTICLE_COLUMNS},author`,
+        },
+      );
+      post = data[0];
+    } catch (innerError) {
+      if (
+        !(innerError instanceof Error) ||
+        !innerError.message.includes("42703")
+      ) {
+        throw innerError;
+      }
 
-    post = data[0];
+      const { data } = await studyRead<Article[]>(
+        context.env,
+        "posts",
+        {
+          ...params,
+          select: ARTICLE_COLUMNS,
+        },
+      );
+
+      post = data[0];
+    }
   }
 
   if (!post) {
@@ -171,16 +197,22 @@ export async function readTrendingPosts(
   return data;
 }
 
-// Read dynamic homepage articles
+// Read dynamic homepage articles from three distinct queries, deduplicated by ID
 export async function readHomePosts(
   context: PagesContext,
 ) {
-  const [featured, latest, trending] =
+  const [featuredRaw, latestRaw, trendingRaw] =
     await Promise.all([
       readFeaturedPosts(context, 3),
-      readPublicPosts(context, 10),
-      readTrendingPosts(context, 4),
+      readPublicPosts(context, 12),
+      readTrendingPosts(context, 8),
     ]);
+
+  const { featured, latest, trending } = dedupeHomeSections({
+    featured: featuredRaw,
+    trending: trendingRaw,
+    latest: latestRaw,
+  });
 
   return {
     featured,
@@ -254,6 +286,8 @@ export interface SitemapPost {
   id: string;
   slug: string;
   title: string;
+  publish_date?: string | null;
+  updated_at?: string | null;
 }
 
 // Read all currently public articles for the sitemap
@@ -263,21 +297,32 @@ export async function readSitemapPosts(
   const filters = publicationFilters();
   const batchSize = 500;
   const posts: SitemapPost[] = [];
+  let includeUpdatedAt = true;
 
   let offset = 0;
 
   while (true) {
-    const { data } = await studyRead<SitemapPost[]>(
-      context.env,
-      "posts",
-      {
-        ...filters,
-        select: "id,slug,title",
-        order: "id.asc",
-        limit: String(batchSize),
-        offset: String(offset),
-      },
-    );
+    let data: SitemapPost[];
+    try {
+      const res = await studyRead<SitemapPost[]>(
+        context.env,
+        "posts",
+        {
+          ...filters,
+          select: includeUpdatedAt ? "id,slug,title,publish_date,updated_at" : "id,slug,title,publish_date",
+          order: "id.asc",
+          limit: String(batchSize),
+          offset: String(offset),
+        },
+      );
+      data = res.data;
+    } catch (error) {
+      if (includeUpdatedAt && error instanceof Error && error.message.includes("42703")) {
+        includeUpdatedAt = false;
+        continue;
+      }
+      throw error;
+    }
 
     posts.push(...data);
 
@@ -310,4 +355,78 @@ export async function readSitemapPosts(
 
     return !preferred || preferred.title !== post.title;
   });
+}
+
+export async function readPublicAuthorAndPosts(
+  context: PagesContext,
+  slug: string,
+): Promise<{ author: AuthorProfile | null; posts: Article[] }> {
+  const cleanSlug = authorSlug(slug);
+  let profile: AuthorProfile | null = null;
+
+  try {
+    const { data } = await studyRead<AuthorProfile[]>(context.env, "authors", {
+      select: "id,slug,name,role,bio,avatar_url,website_url",
+      slug: `eq.${cleanSlug}`,
+      limit: "1",
+    });
+    profile = data[0] ?? null;
+  } catch {
+    profile = null;
+  }
+
+  let defaultAuthorName = DEFAULT_ARTICLE_AUTHOR;
+  try {
+    const { data } = await studyRead<Array<{ default_author?: string }>>(context.env, "site_settings", {
+      select: "default_author",
+      id: "eq.1",
+      limit: "1",
+    });
+    defaultAuthorName = data[0]?.default_author?.trim() || DEFAULT_ARTICLE_AUTHOR;
+  } catch {
+    defaultAuthorName = DEFAULT_ARTICLE_AUTHOR;
+  }
+
+  const filters = publicationFilters();
+  let rawPosts: Article[] = [];
+  try {
+    const { data } = await studyRead<Article[]>(context.env, "posts", {
+      ...filters,
+      select: `${CARD_COLUMNS},author`,
+      order: "publish_date.desc,id.asc",
+      limit: "100",
+    });
+    rawPosts = data;
+  } catch {
+    const { data } = await studyRead<Article[]>(context.env, "posts", {
+      ...filters,
+      select: CARD_COLUMNS,
+      order: "publish_date.desc,id.asc",
+      limit: "100",
+    });
+    rawPosts = data;
+  }
+
+  const posts = rawPosts.filter(
+    (post) => authorSlug(post.author?.trim() || defaultAuthorName) === cleanSlug,
+  );
+
+  if (!profile && posts.length > 0) {
+    const matchedName = posts.find((p) => p.author?.trim())?.author?.trim() || defaultAuthorName;
+    profile = {
+      slug: cleanSlug,
+      name: matchedName,
+      role: cleanSlug === authorSlug(defaultAuthorName) ? "Editorial & Engineering Team" : "Contributor",
+      bio: DEFAULT_ARTICLE_AUTHOR_BIO,
+    };
+  } else if (!profile && cleanSlug === authorSlug(defaultAuthorName)) {
+    profile = {
+      slug: cleanSlug,
+      name: defaultAuthorName,
+      role: "Editorial & Engineering Team",
+      bio: DEFAULT_ARTICLE_AUTHOR_BIO,
+    };
+  }
+
+  return { author: profile, posts };
 }

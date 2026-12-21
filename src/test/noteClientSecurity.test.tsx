@@ -185,7 +185,7 @@ async function expectUnavailable() {
 
   expect(
     screen.queryByRole("link", {
-      name: /open resource/i,
+      name: /external download/i,
     }),
   ).not.toBeInTheDocument();
 }
@@ -294,7 +294,7 @@ describe("Notes client resource protection", () => {
     ).toHaveTextContent(text);
 
     const link = screen.getByRole("link", {
-      name: /open resource/i,
+      name: /external download/i,
     });
 
     expect(link).toHaveAttribute(
@@ -309,7 +309,7 @@ describe("Notes client resource protection", () => {
 
     expect(link).toHaveAttribute(
       "rel",
-      "noopener noreferrer",
+      "nofollow noopener noreferrer",
     );
 
     await waitFor(() => {

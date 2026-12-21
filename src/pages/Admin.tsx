@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { getImageUrl } from "@/lib/supabase";
 import { categories } from "@/lib/constants";
+import { DEFAULT_ARTICLE_AUTHOR } from "@/lib/siteConfig";
+import { useStudySettings } from "@/lib/studyApi";
 import type { Article } from "@/types/post";
 
 import "react-quill-new/dist/quill.snow.css";
@@ -83,8 +85,10 @@ const AdminArticles = () => {
     const [params, setParams] = useSearchParams();
     const [isModalOpen, setIsModalOpen] = useState(params.has("new"));
     const [editingPost, setEditingPost] = useState<Partial<Article> | null>(null);
+    const { data: siteSettings } = useStudySettings();
+    const defaultAuthor = siteSettings?.default_author?.trim() || DEFAULT_ARTICLE_AUTHOR;
     const initialData = (): Partial<Article> => ({
-        title: "", slug: "", content: "", excerpt: "", author: "Uyarcha Editorial",
+        title: "", slug: "", content: "", excerpt: "", author: defaultAuthor,
         category: categories[0] || "General", status: "draft", image: "", featured: false,
     });
     const [formData, setFormData] = useState<Partial<Article>>(initialData);
@@ -163,7 +167,7 @@ const AdminArticles = () => {
             const validation = postSchema.safeParse({ ...formData, title, content, status, publish_date,
                 slug: formData.slug || slugify(title).slice(0, 120).replace(/-+$/, ""),
                 tags: tagsInput.split(",").map(t => t.trim()).filter(Boolean),
-                author: formData.author || "Uyarcha Editorial",
+                author: formData.author?.trim() || defaultAuthor,
             });
             if (!validation.success) throw new Error(validation.error.issues[0]?.message || "Validation failed.");
             saving.current = true;

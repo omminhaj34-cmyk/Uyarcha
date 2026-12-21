@@ -81,8 +81,8 @@ export async function createPageRenderer(posts: Article[], settings: StudySettin
 
     if (pathname === "/") {
       queryClient.setQueryData(featuredPostsKey, cards.filter((card) => card.featured).slice(0, 3));
-      queryClient.setQueryData(latestPostsKey, cards.slice(0, 10));
-      queryClient.setQueryData(homeTrendingKey, trending.slice(0, 4));
+      queryClient.setQueryData(latestPostsKey, cards.slice(0, 12));
+      queryClient.setQueryData(homeTrendingKey, trending.slice(0, 8));
     }
     if (pathname === "/blog/") {
       queryClient.setQueryData(publishedPostsKey(null, null, null), {

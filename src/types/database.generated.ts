@@ -37,6 +37,43 @@ export type Database = {
         };
         Relationships: [];
       };
+      authors: {
+        Row: {
+          avatar_url: string | null;
+          bio: string;
+          created_at: string;
+          id: string;
+          name: string;
+          role: string;
+          slug: string;
+          updated_at: string;
+          website_url: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          avatar_url?: string | null;
+          bio?: string;
+          created_at?: string;
+          id?: string;
+          name: string;
+          role?: string;
+          slug: string;
+          updated_at?: string;
+          website_url?: string | null;
+        };
+        Update: {
+          avatar_url?: string | null;
+          bio?: string;
+          created_at?: string;
+          id?: string;
+          name?: string;
+          role?: string;
+          slug?: string;
+          updated_at?: string;
+          website_url?: string | null;
+        };
+        Relationships: [];
+      };
       branches: {
         Row: {
           course_id: string;
@@ -308,6 +345,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          application_deadline?: string | null;
           application_url?: string | null;
           company_name: string;
           created_at?: string;
@@ -325,6 +363,7 @@ export type Database = {
           work_arrangement: string;
         };
         Update: {
+          application_deadline?: string | null;
           application_url?: string | null;
           company_name?: string;
           created_at?: string;
@@ -887,6 +926,7 @@ export type Database = {
           status: string | null;
           tags: string[] | null;
           title: string;
+          updated_at: string | null;
           views: number | null;
         };
         ComputedFields: never;
@@ -908,6 +948,7 @@ export type Database = {
           status?: string | null;
           tags?: string[] | null;
           title: string;
+          updated_at?: string | null;
           views?: number | null;
         };
         Update: {
@@ -928,6 +969,7 @@ export type Database = {
           status?: string | null;
           tags?: string[] | null;
           title?: string;
+          updated_at?: string | null;
           views?: number | null;
         };
         Relationships: [];
@@ -1054,7 +1096,12 @@ export type Database = {
       site_settings: {
         Row: {
           ads_enabled: boolean;
+          certificates_badge_label: string;
+          certificates_visible: boolean;
+          default_author: string;
+          footer_tagline: string;
           id: number;
+          jobs_label: string;
           notes_heading: string;
           notes_index_enabled: boolean;
           notes_intro: string;
@@ -1064,7 +1111,12 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           ads_enabled?: boolean;
+          certificates_badge_label?: string;
+          certificates_visible?: boolean;
+          default_author?: string;
+          footer_tagline?: string;
           id?: number;
+          jobs_label?: string;
           notes_heading?: string;
           notes_index_enabled?: boolean;
           notes_intro?: string;
@@ -1073,7 +1125,12 @@ export type Database = {
         };
         Update: {
           ads_enabled?: boolean;
+          certificates_badge_label?: string;
+          certificates_visible?: boolean;
+          default_author?: string;
+          footer_tagline?: string;
           id?: number;
+          jobs_label?: string;
           notes_heading?: string;
           notes_index_enabled?: boolean;
           notes_intro?: string;

@@ -15,8 +15,13 @@ function postPath(post: Article) {
   return articlePath(slug);
 }
 
-function writeSitemap(urls: string[]) {
-  const items = urls.map((url) => "  <url><loc>" + new URL(url, SITE_URL).href + "</loc></url>");
+function writeSitemap(entries: Array<{ path: string; lastmod?: string }>) {
+  const items = entries.map(({ path: urlPath, lastmod }) => {
+    const loc = new URL(urlPath, SITE_URL).href;
+    const parsed = lastmod ? new Date(lastmod) : null;
+    const modTag = parsed && Number.isFinite(parsed.getTime()) ? `<lastmod>${parsed.toISOString()}</lastmod>` : "";
+    return `  <url><loc>${loc}</loc>${modTag}</url>`;
+  });
   const xml = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
@@ -74,8 +79,19 @@ async function prerender() {
     throw new Error("Multiple published pages resolve to the same output path.");
   }
   const sitemapUrls = [
-    ...staticPaths.filter((pathname) => pathname !== "/notes/" || settings.notes_index_enabled),
-    ...articles.filter(({ post }) => !post.canonicalSlug).map(({ pathname }) => pathname),
+    ...staticPaths
+      .filter(
+        (pathname) =>
+          (pathname !== "/notes/" || settings.notes_index_enabled) &&
+          (pathname !== "/certificates/" || settings.certificates_visible !== false),
+      )
+      .map((pathname) => ({ path: pathname })),
+    ...articles
+      .filter(({ post }) => !post.canonicalSlug)
+      .map(({ pathname, post }) => ({
+        path: pathname,
+        lastmod: String(post.updated_at || post.publish_date || post.created_at || "") || undefined,
+      })),
   ];
 
   if (process.argv.includes("--sitemap-only")) {
@@ -85,11 +101,13 @@ async function prerender() {
   }
 
   const template = fs.readFileSync(path.join(dist, "index.html"), "utf8");
-  const { clientId, privateTemplate, adFreeTemplate } = readAdSenseConfig(template);
+  const { clientId, privateTemplate } = readAdSenseConfig(template);
   const renderPage = await createPageRenderer(posts, settings);
   fs.writeFileSync(path.join(dist, "_notes-template"), template);
   fs.writeFileSync(path.join(dist, "_build-settings.json"), JSON.stringify({
-    ads_enabled: settings.ads_enabled, notes_index_enabled: settings.notes_index_enabled,
+    ads_enabled: settings.ads_enabled,
+    notes_index_enabled: settings.notes_index_enabled,
+    certificates_visible: settings.certificates_visible !== false,
   }));
   const pages: Array<{ pathname: string; post?: Article; shell?: boolean; statusPage?: boolean }> = [
     ...staticPaths.map((pathname) => ({ pathname })),
@@ -104,15 +122,16 @@ async function prerender() {
     const { head, body, state } = await renderPage(pathname, post);
     if (post && !body.includes("<article ")) throw new Error("Article failed to render at " + pathname);
 
-    const accountMeta = pathname === "/"
-      ? '\n    <meta name="google-adsense-account" content="' + clientId + '" />'
-      : "";
+    const accountMeta =
+      pathname === "/" && !template.includes('name="google-adsense-account"')
+        ? '\n    <meta name="google-adsense-account" content="' + clientId + '" />'
+        : "";
     const prerenderPath = shell || statusPage ? "" : ' data-prerender-path="' + pathname + '"';
     const root = '<div id="root"' + prerenderPath + ">" + (shell ? "" : body) + "</div>";
     const stateTag = state.queries.length
       ? '\n    <script type="application/json" id="prerender-state">' + serializeJson(state) + "</script>"
       : "";
-    const html = (shell || statusPage ? privateTemplate : settings.ads_enabled && pageAllowsAdSense(pathname) ? template : adFreeTemplate)
+    const html = (shell || statusPage ? privateTemplate : template)
       .replace("<title>Uyarcha</title>", () => head + accountMeta)
       .replace('<div id="root"></div>', () => root + stateTag);
 

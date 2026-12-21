@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 
 import { useEffect } from "react";
+import { dedupeHomeSections } from "@/lib/homeFeed";
 import { articlePath } from "@/lib/seo";
 
 import {
@@ -66,7 +67,7 @@ const Index = () => {
   // Latest articles
   const latestQuery = useQuery({
     queryKey: latestPostsKey,
-    queryFn: () => getPublishedPosts(null, 10),
+    queryFn: () => getPublishedPosts(null, 12),
     staleTime: 0,
     refetchOnMount: true,
     refetchOnWindowFocus: true,
@@ -74,10 +75,10 @@ const Index = () => {
     retry: 1,
   });
 
-  // Trending articles
+  // Trending articles (separate views-ordered query)
   const trendingQuery = useQuery({
     queryKey: homeTrendingKey,
-    queryFn: () => getTrendingPosts(4),
+    queryFn: () => getTrendingPosts(8),
     staleTime: 0,
     refetchOnMount: true,
     refetchOnWindowFocus: true,
@@ -85,9 +86,18 @@ const Index = () => {
     retry: 1,
   });
 
-  const featured = featuredQuery.data ?? [];
-  const latest = latestQuery.data ?? [];
-  const trending = trendingQuery.data ?? [];
+  const featuredRaw = featuredQuery.data ?? [];
+  const latestRaw = latestQuery.data ?? [];
+  const trendingRaw = trendingQuery.data ?? [];
+  const {
+    featured,
+    trending,
+    latest,
+  } = dedupeHomeSections({
+    featured: featuredRaw,
+    trending: trendingRaw,
+    latest: latestRaw,
+  });
 
   const hasAvailableData =
     featuredQuery.data !== undefined ||
@@ -168,6 +178,10 @@ const Index = () => {
 
   const mainFeatured = featured[0];
   const sideFeatured = featured.slice(1, 3);
+  const showLatestSection =
+    latest.length > 0 || latestQuery.isLoading || latestQuery.isError;
+  const hasAnyRenderedArticles =
+    featured.length > 0 || trending.length > 0 || latest.length > 0;
 
   return (
     <Layout>
@@ -200,33 +214,23 @@ const Index = () => {
         {mainFeatured && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-stretch">
 
-            <div className="lg:col-span-2">
+            <div className={sideFeatured.length > 0 ? "lg:col-span-2" : "lg:col-span-3"}>
               <ArticleCard
                 article={mainFeatured}
                 variant="featured"
               />
             </div>
 
-            <div className="space-y-6 flex flex-col justify-between">
-
-              {sideFeatured.map((post) => (
-                <ArticleCard
-                  key={post.id}
-                  article={post}
-                />
-              ))}
-
-              {!sideFeatured.length &&
-                latest
-                  .filter((post) => post.id !== mainFeatured.id)
-                  .slice(0, 2)
-                  .map((post) => (
-                    <ArticleCard
-                      key={post.id}
-                      article={post}
-                    />
-                  ))}
-            </div>
+            {sideFeatured.length > 0 && (
+              <div className="space-y-6 flex flex-col justify-between">
+                {sideFeatured.map((post) => (
+                  <ArticleCard
+                    key={post.id}
+                    article={post}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -273,78 +277,98 @@ const Index = () => {
           </div>
         )}
 
-        {/* Latest articles */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
+        {/* Empty site fallback */}
+        {!hasAnyRenderedArticles && !isLoading && !hasError && (
+          <div className="rounded-xl border border-border bg-card p-10 text-center space-y-4">
+            <h2 className="font-display text-2xl font-bold text-foreground">
+              No published articles are available yet
+            </h2>
+            <p className="text-muted-foreground">
+              Check back soon or browse the blog archive.
+            </p>
+            <Link
+              to="/blog/"
+              className="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground"
+            >
+              Browse Blog
+            </Link>
+          </div>
+        )}
 
-          <div className="lg:col-span-2 space-y-8">
+        {/* Latest articles & discovery sidebar */}
+        {(showLatestSection || hasAnyRenderedArticles) && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
 
-            <div className="flex items-center justify-between border-b border-border pb-4">
+            {showLatestSection ? (
+              <div className="lg:col-span-2 space-y-8">
 
-              <div className="flex items-center gap-3">
+                <div className="flex items-center justify-between border-b border-border pb-4">
 
-                <Zap
-                  size={20}
-                  className="text-orange-500"
-                />
+                  <div className="flex items-center gap-3">
 
-                <h2 className="font-display text-2xl font-bold text-foreground">
-                  Latest Updates
-                </h2>
+                    <Zap
+                      size={20}
+                      className="text-orange-500"
+                    />
 
-              </div>
+                    <h2 className="font-display text-2xl font-bold text-foreground">
+                      Latest Updates
+                    </h2>
 
-              <Link
-                to="/blog/"
-                className="text-xs font-black uppercase tracking-widest text-accent hover:translate-x-1 transition-transform flex items-center gap-2"
-              >
-                Browse All
-                <ArrowRight size={14} />
-              </Link>
+                  </div>
 
-            </div>
+                  <Link
+                    to="/blog/"
+                    className="text-xs font-black uppercase tracking-widest text-accent hover:translate-x-1 transition-transform flex items-center gap-2"
+                  >
+                    Browse All
+                    <ArrowRight size={14} />
+                  </Link>
 
-            {latestQuery.isLoading ? (
-              <ArticleListSkeleton count={3} />
-            ) : latest.length === 0 ? (
-              <ErrorFallback
-                message={
-                  latestQuery.isError
-                    ? "Unable to refresh the latest articles."
-                    : "No articles found. Be the first to publish!"
-                }
-                onRetry={() => void retryAll()}
-              />
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                </div>
 
-                {latest.map((article) => (
-                  <ArticleCard
-                    key={article.id}
-                    article={article}
+                {latestQuery.isLoading ? (
+                  <ArticleListSkeleton count={3} />
+                ) : latest.length === 0 ? (
+                  <ErrorFallback
+                    message="Unable to refresh the latest articles."
+                    onRetry={() => void retryAll()}
                   />
-                ))}
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
 
+                    {latest.map((article) => (
+                      <ArticleCard
+                        key={article.id}
+                        article={article}
+                      />
+                    ))}
+
+                  </div>
+                )}
+
+                {latest.length > 0 && (
+                  <div className="pt-8 text-center">
+
+                    <Link
+                      to="/blog/"
+                      className="inline-flex items-center justify-center px-10 py-4 bg-foreground text-background font-black rounded-full hover:scale-105 active:scale-95 transition-all shadow-xl shadow-foreground/10 uppercase tracking-widest text-sm"
+                    >
+                      Load More Articles
+                    </Link>
+
+                  </div>
+                )}
               </div>
-            )}
+            ) : null}
 
-            <div className="pt-8 text-center">
-
-              <Link
-                to="/blog/"
-                className="inline-flex items-center justify-center px-10 py-4 bg-foreground text-background font-black rounded-full hover:scale-105 active:scale-95 transition-all shadow-xl shadow-foreground/10 uppercase tracking-widest text-sm"
-              >
-                Load More Articles
-              </Link>
-
+            {/* Sidebar (categories/tags only on Home so articles never duplicate) */}
+            <div className={showLatestSection ? "space-y-12 lg:sticky lg:top-24 h-fit" : "lg:col-span-3"}>
+              <Sidebar hideTrending hideRecent />
             </div>
-          </div>
 
-          {/* Sidebar */}
-          <div className="space-y-12 lg:sticky lg:top-24 h-fit">
-            <Sidebar />
           </div>
-
-        </div>
+        )}
       </section>
     </Layout>
   );

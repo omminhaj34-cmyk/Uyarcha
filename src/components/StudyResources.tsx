@@ -36,9 +36,9 @@ export function DriveResourceLink({ note, source }: { note: Pick<ResourceCardDat
   if (!href) return <span className="text-sm text-muted-foreground">Google Drive link unavailable</span>;
   const track = () => trackAnalyticsEvent("note_drive_click", note.category_kind ? { source, resource_type: note.category_kind } : { source });
   return <Button asChild size={source === "catalog" ? "sm" : "default"}>
-    <a href={href} target="_blank" rel="noopener noreferrer" onClick={track}
+    <a href={href} target="_blank" rel="nofollow noopener noreferrer" onClick={track}
       onAuxClick={(event) => { if (event.button === 1) track(); }}>
-      Open Resource <ExternalLink size={14} className="ml-2" aria-hidden="true" />
+      External download <ExternalLink size={14} className="ml-2" aria-hidden="true" />
     </a>
   </Button>;
 }

@@ -8,13 +8,9 @@ import {
   type ResourceCardData, type StudyFilter, type StudyOption, type StudyResource, type StudySettings, type StudyTrack,
 } from "../../src/lib/study";
 import { asset, escapeMarkup as esc, siteHeaders, studyRead, type PagesContext } from "./pages";
+import { wrapSsrPage } from "./siteLayout";
 
 type Crumbs = Array<{ label: string; path: string }>;
-
-const publicNav = [
-  ["/", "Home"], ["/jobs/", "Jobs"], ["/notes/", "Notes"], ["/certificates/", "Certificate"],
-  ["/about/", "About"], ["/contact/", "Contact"], ["/privacy-policy/", "Privacy Policy"],
-];
 
 function breadcrumbList(crumbs: Crumbs) {
   return `<nav aria-label="Breadcrumb"><ol class="mb-5 flex flex-wrap gap-3 text-sm text-muted-foreground">${crumbs.map((item) => (
@@ -23,16 +19,12 @@ function breadcrumbList(crumbs: Crumbs) {
 }
 
 function publicFrame(content: string, path: string) {
-  const active = path.startsWith("/notes/") ? "/notes/" : path.startsWith("/jobs/") ? "/jobs/" : path;
-  return `<header class="border-b border-border bg-card"><nav aria-label="Main navigation" class="container flex min-h-16 flex-wrap items-center gap-4 py-3">
-    <a class="mr-3 font-display text-2xl font-bold" href="/">Uyarcha</a>
-    ${publicNav.map(([url, text]) => `<a class="rounded-sm text-sm font-semibold hover:text-accent" href="${url}"${url === active ? ' aria-current="page"' : ""}>${text}</a>`).join("")}
-  </nav></header><main class="container max-w-6xl space-y-6 py-10">${content}</main>`;
+  return wrapSsrPage(path, content, "container max-w-6xl space-y-6 py-10");
 }
 
 function driveLink(note: Pick<ResourceCardData, "external_url">) {
   const url = normalizeDriveLink(note.external_url);
-  return url ? `<a class="inline-flex rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open Resource</a>`
+  return url ? `<a class="inline-flex rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground" href="${esc(url)}" target="_blank" rel="nofollow noopener noreferrer">External download</a>`
     : `<span class="text-sm text-muted-foreground">Google Drive link unavailable</span>`;
 }
 
@@ -98,7 +90,7 @@ export { page as renderPublicPage };
 function unavailable(context: PagesContext, status: 404 | 503) {
   const title = status === 404 ? "Study resource not found" : "Study resources temporarily unavailable";
   return page(context, { status, title: `${title} | Uyarcha`, description: title, path: "/notes/", noIndex: true, ads: false,
-    content: `<h1 class="font-display text-4xl font-bold">${title}</h1><p><a class="underline" href="/notes/">Browse study resources</a></p>` });
+    content: `<h1 class="font-display text-4xl font-bold">${title}</h1><p><a class="underline" href="/">Home</a> · <a class="underline" href="/blog/">Browse Blog</a> · <a class="underline" href="/jobs/">Browse Jobs</a> · <a class="underline" href="/notes/">Browse study resources</a></p>` });
 }
 
 async function getSettings(context: PagesContext) {

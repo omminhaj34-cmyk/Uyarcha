@@ -1,3 +1,11 @@
+import {
+  DEFAULT_ARTICLE_AUTHOR,
+  DEFAULT_CERTIFICATES_LABEL,
+  DEFAULT_CERTIFICATES_VISIBLE,
+  DEFAULT_JOBS_LABEL,
+  DEFAULT_SITE_TAGLINE,
+} from "./siteConfig";
+
 export const studyLevels = ["university", "scheme", "course", "branch", "semester", "subject"] as const;
 export type StudyLevel = typeof studyLevels[number];
 export type StudyFilter = Partial<Record<StudyLevel, string>>;
@@ -86,6 +94,11 @@ export interface StudySettings {
   notes_intro: string;
   notes_index_enabled: boolean;
   ads_enabled: boolean;
+  footer_tagline?: string;
+  jobs_label?: string;
+  certificates_badge_label?: string;
+  certificates_visible?: boolean;
+  default_author?: string;
 }
 
 export const defaultStudySettings: StudySettings = {
@@ -93,6 +106,11 @@ export const defaultStudySettings: StudySettings = {
   notes_intro: "Find course notes, previous question papers, textbooks, and other study resources by university, branch, and semester.",
   notes_index_enabled: true,
   ads_enabled: true,
+  footer_tagline: DEFAULT_SITE_TAGLINE,
+  jobs_label: DEFAULT_JOBS_LABEL,
+  certificates_badge_label: DEFAULT_CERTIFICATES_LABEL,
+  certificates_visible: DEFAULT_CERTIFICATES_VISIBLE,
+  default_author: DEFAULT_ARTICLE_AUTHOR,
 };
 
 export const publicResourceColumns = "id,slug,title,description,category_name,category_kind,subject_id,subject_code,subject_name,university_name,scheme_name,course_name,branch_name,semester_number,module_number,module_name,exam_session,external_url,is_featured,published_at,view_count";

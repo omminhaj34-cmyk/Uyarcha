@@ -1,5 +1,6 @@
 import React, { useMemo, useState, memo } from "react";
 import { getImageUrl } from "@/lib/supabase";
+import { buildSupabaseSrcSet, imageAltFallback } from "@/lib/imageUtils";
 import { ArrowRight, ExternalLink, ShieldAlert, Award } from "lucide-react";
 import type { CertificatePricingType } from "@/types/certificate";
 import { formatPrice, DEFAULT_CURRENCY } from "@/lib/currency";
@@ -99,7 +100,11 @@ const CertificateCard = ({
               {!imageLoaded && <div className="absolute inset-0 bg-muted animate-pulse" />}
               <img
                 src={displayImage}
-                alt={title}
+                srcSet={buildSupabaseSrcSet(displayImage, [400, 800], "contain")}
+                sizes="(max-width: 768px) 100vw, 50vw"
+                width={600}
+                height={338}
+                alt={imageAltFallback(title, "Certificate preview")}
                 onLoad={() => setImageLoaded(true)}
                 onError={() => {
                   setImageError(true);
@@ -109,6 +114,7 @@ const CertificateCard = ({
                   imageLoaded ? "opacity-100" : "opacity-0"
                 }`}
                 loading="lazy"
+                decoding="async"
               />
             </>
           ) : (

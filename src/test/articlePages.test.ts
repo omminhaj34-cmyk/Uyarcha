@@ -174,12 +174,12 @@ describe("Public article routing", () => {
       ),
     ).toHaveLength(1);
 
-    // Verify exactly one structured data script
+    // Verify BlogPosting and BreadcrumbList structured data scripts
     expect(
       document.querySelectorAll(
         'script[type="application/ld+json"]',
       ),
-    ).toHaveLength(1);
+    ).toHaveLength(2);
 
     // Verify React Helmet metadata ownership
     expect(

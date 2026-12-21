@@ -5,22 +5,9 @@ import GlobalSearchBox from "@/components/GlobalSearchBox";
 import { trackAnalyticsEvent } from "@/lib/analytics";
 import { normalizeSearchQuery, SEARCH_CATEGORIES, searchType, type SearchType } from "@/lib/globalSearch";
 import { pageAllowsAdSense } from "@/lib/seo";
+import { MAIN_NAV_ITEMS } from "@/lib/siteConfig";
 
-interface NavItem {
-  label: string;
-  to: string;
-  end?: boolean;
-}
-
-const navItems: NavItem[] = [
-  { label: "Home", to: "/", end: true },
-  { label: "Jobs", to: "/jobs" },
-  { label: "Notes", to: "/notes" },
-  { label: "Certificate", to: "/certificates" },
-  { label: "About", to: "/about" },
-  { label: "Contact", to: "/contact" },
-  { label: "Privacy Policy", to: "/privacy-policy" },
-];
+const navItems = MAIN_NAV_ITEMS;
 
 const Navbar = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
